@@ -614,6 +614,35 @@ public class ClientApp extends Application {
         customerFormBox.setPadding(new Insets(10));
         customerFormBox.setAlignment(Pos.CENTER_LEFT);
 
+        // Quick search bar for customers
+        TextField customerSearchField = new TextField();
+        customerSearchField.setPromptText("Search by company name, Tax ID or city...");
+        customerSearchField.setPrefWidth(320);
+
+        Label customerCountLabel = new Label("Total customers: 0");
+        customerCountLabel.setStyle("-fx-font-weight: bold; -fx-text-fill: #1f2937;");
+
+        Region custSpacer = new Region();
+        HBox.setHgrow(custSpacer, Priority.ALWAYS);
+
+        HBox customerFilterBox = new HBox(10, new Label("Search:"), customerSearchField, custSpacer, customerCountLabel);
+        customerFilterBox.setPadding(new Insets(4, 10, 4, 10));
+        customerFilterBox.setAlignment(Pos.CENTER_LEFT);
+        customerFilterBox.setStyle("-fx-background-color: #f3f4f6; -fx-background-radius: 6;");
+
+        FilteredList<CustomerDto> filteredCustomers = new FilteredList<>(customerList, c -> true);
+        Runnable updateCustomerFilter = () -> {
+            String q = customerSearchField.getText() == null ? "" : customerSearchField.getText().trim().toLowerCase();
+            filteredCustomers.setPredicate(c -> q.isEmpty()
+                    || c.companyName().toLowerCase().contains(q)
+                    || c.taxId().toLowerCase().contains(q)
+                    || c.city().toLowerCase().contains(q));
+            customerCountLabel.setText("Visible customers: " + filteredCustomers.size());
+        };
+
+        customerSearchField.textProperty().addListener((obs, oldV, newV) -> updateCustomerFilter.run());
+        customerList.addListener((javafx.collections.ListChangeListener<CustomerDto>) c -> updateCustomerFilter.run());
+
         TableView<CustomerDto> customerTableView = new TableView<>();
         customerTableView.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
 
@@ -630,7 +659,7 @@ public class ClientApp extends Application {
         colCity.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().city()));
 
         customerTableView.getColumns().addAll(colCompName, colTaxId, colEmail, colCity);
-        customerTableView.setItems(customerList);
+        customerTableView.setItems(filteredCustomers);
 
         addCustomerBtn.setOnAction(e -> {
             String comp = companyNameField.getText().trim();
@@ -661,7 +690,7 @@ public class ClientApp extends Application {
             syncActivityLabel.setText("Customer added: " + comp);
         });
 
-        VBox customersModuleBox = new VBox(10, customerFormBox, customerTableView);
+        VBox customersModuleBox = new VBox(10, customerFormBox, customerFilterBox, customerTableView);
         VBox.setVgrow(customerTableView, Priority.ALWAYS);
 
         Tab customersTab = new Tab("Customers (CRM)", customersModuleBox);
