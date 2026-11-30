@@ -134,4 +134,18 @@ public class SyncHttpClient {
             throw new IOException("Failed to push customer, HTTP " + response.statusCode());
         }
     }
+
+    public void deleteCustomer(UUID customerId) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:8080/api/crm/customers/" + customerId))
+                .timeout(Duration.ofSeconds(10))
+                .DELETE()
+                .build();
+
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+
+        if (response.statusCode() != 200 && response.statusCode() != 204) {
+            throw new IOException("Failed to delete customer: " + response.statusCode());
+        }
+    }
 }

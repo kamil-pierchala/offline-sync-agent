@@ -61,4 +61,15 @@ public class CustomerDao {
         }
         return list;
     }
+
+    public void deleteById(UUID id) {
+        String sql = "DELETE FROM customers WHERE id = ?";
+        try (Connection connection = DatabaseManager.getConnection();
+        PreparedStatement preparedStatement = connection.prepareStatement(sql)) {
+            preparedStatement.setString(1, id.toString());
+            preparedStatement.executeUpdate();
+        } catch (SQLException e) {
+            throw new RuntimeException("Failed to delete customer: " + id, e);
+        }
+    }
 }

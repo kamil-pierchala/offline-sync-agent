@@ -44,6 +44,14 @@ public class CustomerController {
         return ResponseEntity.ok(toDto(saved));
     }
 
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteCustomer(@PathVariable UUID id) {
+        if (customerRepository.existsById(id)) {
+            customerRepository.deleteById(id);
+        }
+        return ResponseEntity.noContent().build();
+    }
+
     private CustomerDto toDto(CustomerEntity entity) {
         return new CustomerDto(
                 entity.getId(),

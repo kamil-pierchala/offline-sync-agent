@@ -661,6 +661,48 @@ public class ClientApp extends Application {
         customerTableView.getColumns().addAll(colCompName, colTaxId, colEmail, colCity);
         customerTableView.setItems(filteredCustomers);
 
+        // Context menu for editing and deleting customers
+        customerTableView.setRowFactory(tableView -> {
+            TableRow<CustomerDto> row = new TableRow<>();
+            ContextMenu menu = new ContextMenu();
+
+            MenuItem editCustomerItem = new MenuItem("Edit Customer");
+            MenuItem deleteCustomerItem = new MenuItem("Delete Customer");
+            deleteCustomerItem.setStyle("-fx-text-fill: #dc2626;");
+
+            editCustomerItem.setOnAction(event -> {
+                CustomerDto selected = row.getItem();
+                if(selected != null) {
+                    showEditCustomerDialog(selected);
+                }
+            });
+
+            deleteCustomerItem.setOnAction(event -> {
+                CustomerDto selected = row.getItem();
+                if (selected != null) {
+                    customerDao.deleteById(selected.id());
+                    refreshTable();
+                    syncActivityLabel.setText("Customer deleted: " + selected.companyName());
+
+                    CompletableFuture.runAsync(() -> {
+                        try {
+                            new SyncHttpClient().deleteCustomer(selected.id());
+                        } catch (Exception ignored) {}
+                    });
+                }
+            });
+
+            menu.getItems().addAll(editCustomerItem, deleteCustomerItem);
+            row.setOnContextMenuRequested(event -> {
+                if (!row.isEmpty()) {
+                    menu.show(row, event.getScreenX(), event.getScreenY());
+                }
+            });
+            return row;
+        });
+
+
+
         addCustomerBtn.setOnAction(e -> {
             String comp = companyNameField.getText().trim();
             String tax = taxIdField.getText().trim();
@@ -957,6 +999,55 @@ public class ClientApp extends Application {
                 showAlert("Connection Error", "Could not fetch server version: " + throwable.getCause().getMessage());
             });
             return null;
+        });
+    }
+
+    private void showEditCustomerDialog(CustomerDto customer) {
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Edit customer: " + customer.companyName());
+        dialog.setHeaderText("Modify customer details");
+
+        ButtonType saveButtonType = new ButtonType("Save Changes", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(saveButtonType, ButtonType.CANCEL);
+
+        TextField companyField = new TextField(customer.companyName());
+        TextField taxField = new TextField(customer.taxId());
+        TextField mailField = new TextField(customer.email());
+        TextField cityField = new TextField(customer.city());
+
+        VBox content = new VBox(10);
+        content.setPadding(new Insets(15));
+        content.getChildren().addAll(
+                new Label("Company Name:"), companyField,
+                new Label("Tax ID (NIP):"), taxField,
+                new Label("E-mail:"), mailField,
+                new Label("City:"), cityField
+        );
+
+        dialog.getDialogPane().setContent(content);
+
+        dialog.showAndWait().ifPresent(response -> {
+            if (response == saveButtonType) {
+                String company = companyField.getText().trim();
+                String tax = taxField.getText().trim();
+                String mail = mailField.getText().trim();
+                String city = cityField.getText().trim();
+
+                if (company.isEmpty() || tax.isEmpty() || mail.isEmpty() || city.isEmpty()) {
+                    showAlert("Validation Error", "All customer fields are required");
+                }
+
+                CustomerDto updated = new CustomerDto(customer.id(), company, tax, mail, city, Instant.now());
+                customerDao.upsertAll(java.util.List.of(updated));
+                refreshTable();
+                syncActivityLabel.setText("Customer updated: " + company);
+
+                CompletableFuture.runAsync(() -> {
+                    try {
+                        new SyncHttpClient().pushCustomer(updated);
+                    } catch (Exception ignored) {}
+                });
+            }
         });
     }
 
