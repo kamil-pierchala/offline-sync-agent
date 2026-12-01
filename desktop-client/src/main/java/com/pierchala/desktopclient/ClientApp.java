@@ -268,7 +268,7 @@ public class ClientApp extends Application {
         newProductStockField.setPrefWidth(100);
 
         Button addProductButton = new Button("Add Product");
-        addProductButton.setStyle("-fx-background-color: #2563eb, -fx-text-fill: white; -fx-font-weight: bold;");
+        addProductButton.setStyle("-fx-background-color: #2563eb; -fx-text-fill: white; -fx-font-weight: bold;");
 
         HBox.setHgrow(newProductNameField, Priority.ALWAYS);
         HBox productFormBox = new HBox(10, newProductCodeField, newProductNameField, newProductPriceField, newProductStockField, addProductButton);
@@ -319,7 +319,7 @@ public class ClientApp extends Application {
             TableRow<ProductDto> row = new TableRow<>();
             ContextMenu inventoryMenu = new ContextMenu();
             MenuItem receiveTenItem = new MenuItem("Receive Stock (+10)");
-            receiveTenItem.setStyle("-fx-text-fill: #16a34a, -fx-font-weight: bold;");
+            receiveTenItem.setStyle("-fx-text-fill: #16a34a; -fx-font-weight: bold;");
 
             receiveTenItem.setOnAction(event -> {
                 ProductDto selected = row.getItem();
@@ -1140,6 +1140,7 @@ public class ClientApp extends Application {
 
                 if (company.isEmpty() || tax.isEmpty() || mail.isEmpty() || city.isEmpty()) {
                     showAlert("Validation Error", "All customer fields are required");
+                    return;
                 }
 
                 CustomerDto updated = new CustomerDto(customer.id(), company, tax, mail, city, Instant.now());
