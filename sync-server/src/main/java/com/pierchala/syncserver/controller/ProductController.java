@@ -56,6 +56,18 @@ public class ProductController {
         return ResponseEntity.ok(toDto(saved));
     }
 
+    @PostMapping("/{id}/receive-stock")
+    public ResponseEntity<ProductDto> receiveStock(@PathVariable UUID id, @RequestParam int quantity) {
+        return productRepository.findById(id)
+                .map(product -> {
+                    product.setStockQuantity(product.getStockQuantity() + Math.max(0, quantity));
+                    product.setUpdatedAt(Instant.now());
+                    ProductEntity saved = productRepository.save(product);
+                    return ResponseEntity.ok(toDto(saved));
+                })
+                .orElse(ResponseEntity.notFound().build());
+    }
+
     private ProductDto toDto(ProductEntity entity) {
         return new ProductDto(
                 entity.getId(),

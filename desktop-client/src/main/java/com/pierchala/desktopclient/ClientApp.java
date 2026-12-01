@@ -29,6 +29,7 @@ import javafx.stage.Stage;
 import javafx.collections.transformation.FilteredList;
 import javafx.collections.transformation.SortedList;
 import javafx.stage.FileChooser;
+
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -250,6 +251,107 @@ public class ClientApp extends Application {
 
         productTableView.getColumns().addAll(colProductCode, colProductName, colCatalogPrice, colStockQty);
         productTableView.setItems(productList);
+
+        TextField newProductCodeField = new TextField();
+        newProductCodeField.setPromptText("Product Code (e.g. MOU-LOGI-MX)");
+        newProductCodeField.setPrefWidth(190);
+
+        TextField newProductNameField = new TextField();
+        newProductNameField.setPromptText("Product Name");
+
+        TextField newProductPriceField = new TextField();
+        newProductPriceField.setPromptText("Unit Price");
+        newProductPriceField.setPrefWidth(110);
+
+        TextField newProductStockField = new TextField();
+        newProductStockField.setPromptText("Initial Stock");
+        newProductStockField.setPrefWidth(100);
+
+        Button addProductButton = new Button("Add Product");
+        addProductButton.setStyle("-fx-background-color: #2563eb, -fx-text-fill: white; -fx-font-weight: bold;");
+
+        HBox.setHgrow(newProductNameField, Priority.ALWAYS);
+        HBox productFormBox = new HBox(10, newProductCodeField, newProductNameField, newProductPriceField, newProductStockField, addProductButton);
+        productFormBox.setPadding(new Insets(10));
+        productFormBox.setAlignment(Pos.CENTER_LEFT);
+
+        addProductButton.setOnAction(e -> {
+            String code = newProductCodeField.getText().trim();
+            String name = newProductNameField.getText().trim();
+            String priceString = newProductPriceField.getText().trim();
+            String stockString = newProductStockField.getText().trim();
+
+            if (code.isEmpty() || name.isEmpty() || priceString.isEmpty() || stockString.isEmpty()) {
+                showAlert("Form Error", "All product fields are required.");
+                return;
+            }
+
+            try {
+                BigDecimal price = new BigDecimal(priceString);
+                int stock = Integer.parseInt(stockString);
+                if (price.compareTo(BigDecimal.ZERO) < 0 || stock < 0) {
+                    showAlert("Validation Error", "Price and stock cannot be negative");
+                    return;
+                }
+
+                ProductDto newProduct = new ProductDto(UUID.randomUUID(), code, name, price, stock, Instant.now());
+                productDao.upsertAll(java.util.List.of(newProduct));
+                refreshTable();
+
+                newProductCodeField.clear();
+                newProductNameField.clear();
+                newProductPriceField.clear();
+                newProductStockField.clear();
+                syncActivityLabel.setText("Product added: " + code);
+
+                CompletableFuture.runAsync(() -> {
+                    try {
+                        new SyncHttpClient().pushProduct(newProduct);
+                    } catch (Exception ignored) {}
+                });
+            } catch (NumberFormatException ex) {
+                showAlert("Validation Error", "Price must be a valid decimal and stock must be an integer.");
+            }
+        });
+
+        // Context menu for receiving stock deliveries
+        productTableView.setRowFactory(tableView -> {
+            TableRow<ProductDto> row = new TableRow<>();
+            ContextMenu inventoryMenu = new ContextMenu();
+            MenuItem receiveTenItem = new MenuItem("Receive Stock (+10)");
+            receiveTenItem.setStyle("-fx-text-fill: #16a34a, -fx-font-weight: bold;");
+
+            receiveTenItem.setOnAction(event -> {
+                ProductDto selected = row.getItem();
+                if (selected != null) {
+                    ProductDto updated = new ProductDto(
+                            selected.id(),
+                            selected.productCode(),
+                            selected.name(),
+                            selected.unitPrice(),
+                            selected.stockQuantity() + 10,
+                            Instant.now()
+                    );
+                    productDao.upsertAll(java.util.List.of(updated));
+                    refreshTable();
+                    syncActivityLabel.setText("Received +10 stock for " + selected.productCode());
+
+                    CompletableFuture.runAsync(() -> {
+                        try {
+                            new SyncHttpClient().receiveStock(selected.id(), 10);
+                        } catch (Exception ignored) {}
+                    });
+                }
+            });
+
+            inventoryMenu.getItems().add(receiveTenItem);
+            row.setOnContextMenuRequested(event -> {
+                if (!row.isEmpty()) {
+                    inventoryMenu.show(row, event.getScreenX(), event.getScreenY());
+                }
+            });
+            return row;
+        });
 
         exportCsvButton.setOnAction(e -> {
             FileChooser fileChooser = new FileChooser();
@@ -587,7 +689,10 @@ public class ClientApp extends Application {
         Tab ordersTab = new Tab("Sales & Orders", ordersModuleBox);
         ordersTab.setClosable(false);
 
-        Tab inventoryTab = new Tab("Product Catalog (Inventory)", productTableView);
+        VBox inventoryModuleBox = new VBox(10, productFormBox, productTableView);
+        VBox.setVgrow(productTableView, Priority.ALWAYS);
+
+        Tab inventoryTab = new Tab("Product Catalog (Inventory)", inventoryModuleBox);
         inventoryTab.setClosable(false);
 
         // Customers (CRM) module view
