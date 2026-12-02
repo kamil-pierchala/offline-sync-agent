@@ -314,37 +314,62 @@ public class ClientApp extends Application {
             }
         });
 
-        // Context menu for receiving stock deliveries
+        // Context menu for editing products and receiving custom stock deliveries
         productTableView.setRowFactory(tableView -> {
             TableRow<ProductDto> row = new TableRow<>();
             ContextMenu inventoryMenu = new ContextMenu();
-            MenuItem receiveTenItem = new MenuItem("Receive Stock (+10)");
-            receiveTenItem.setStyle("-fx-text-fill: #16a34a; -fx-font-weight: bold;");
 
-            receiveTenItem.setOnAction(event -> {
+            MenuItem editProductItem = new MenuItem("Edit Product");
+            MenuItem receiveCustomStock = new MenuItem("Receive Stock");
+            receiveCustomStock.setStyle("-fx-text-fill: #16a34a; -fx-font-weight: bold;");
+
+            editProductItem.setOnAction(event -> {
+                        ProductDto selected = row.getItem();
+                        if (selected != null) {
+                            showEditProductDialog(selected);
+                        }
+                    });
+
+            receiveCustomStock.setOnAction(event ->{
                 ProductDto selected = row.getItem();
                 if (selected != null) {
-                    ProductDto updated = new ProductDto(
-                            selected.id(),
-                            selected.productCode(),
-                            selected.name(),
-                            selected.unitPrice(),
-                            selected.stockQuantity() + 10,
-                            Instant.now()
-                    );
-                    productDao.upsertAll(java.util.List.of(updated));
-                    refreshTable();
-                    syncActivityLabel.setText("Received +10 stock for " + selected.productCode());
+                    TextInputDialog stockDialog = new TextInputDialog("10");
+                    stockDialog.setTitle("Receive Stock - " + selected.productCode());
+                    stockDialog.setHeaderText("Product: " + selected.name() + " (Current stock: " + selected.stockQuantity() + ")");
+                    stockDialog.setContentText("Quantity to add:");
 
-                    CompletableFuture.runAsync(() -> {
+                    stockDialog.showAndWait().ifPresent(quantityString -> {
                         try {
-                            new SyncHttpClient().receiveStock(selected.id(), 10);
-                        } catch (Exception ignored) {}
+                            int quantityToAdd = Integer.parseInt(quantityString.trim());
+                            if (quantityToAdd <= 0) {
+                                showAlert("Validation Error", "Quantity must be greater than zero.");
+                                return;
+                            }
+                            ProductDto updated = new ProductDto(
+                                    selected.id(),
+                                    selected.productCode(),
+                                    selected.name(),
+                                    selected.unitPrice(),
+                                    selected.stockQuantity() + quantityToAdd,
+                                    Instant.now()
+                            );
+                            productDao.upsertAll(java.util.List.of(updated));
+                            refreshTable();
+                            syncActivityLabel.setText("Received +" + quantityToAdd + " stock for " + selected.productCode());
+
+                            CompletableFuture.runAsync(() -> {
+                                try {
+                                    new SyncHttpClient().receiveStock(selected.id(), quantityToAdd);
+                                } catch (Exception ignored) {}
+                            });
+                        } catch (NumberFormatException ex) {
+                            showAlert("Validation Error", "Quantity must be a valid integer");
+                        }
                     });
                 }
             });
 
-            inventoryMenu.getItems().add(receiveTenItem);
+            inventoryMenu.getItems().addAll(editProductItem, receiveCustomStock);
             row.setOnContextMenuRequested(event -> {
                 if (!row.isEmpty()) {
                     inventoryMenu.show(row, event.getScreenX(), event.getScreenY());
@@ -1153,6 +1178,68 @@ public class ClientApp extends Application {
                         new SyncHttpClient().pushCustomer(updated);
                     } catch (Exception ignored) {}
                 });
+            }
+        });
+    }
+
+    private void showEditProductDialog(ProductDto product) {
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Edit Product - " + product.productCode());
+        dialog.setHeaderText("Modify product details in catalog");
+
+        ButtonType saveButtonType = new ButtonType("Save Changes", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(saveButtonType, ButtonType.CANCEL);
+
+        TextField codeField = new TextField(product.productCode());
+        TextField nameField = new TextField(product.name());
+        TextField priceField = new TextField(product.unitPrice().toPlainString());
+        TextField stockField = new TextField(String.valueOf(product.stockQuantity()));
+
+        VBox content = new VBox(10);
+        content.setPadding(new Insets(15));
+        content.getChildren().addAll(
+                new Label("Product Code:"), codeField,
+                new Label("Product Name:"), nameField,
+                new Label("Unit Price:"), priceField,
+                new Label("Stock Quantity:"), stockField
+        );
+
+        dialog.getDialogPane().setContent(content);
+
+        dialog.showAndWait().ifPresent(response -> {
+            if (response == saveButtonType) {
+                String code = codeField.getText().trim();
+                String name = nameField.getText().trim();
+                String priceString = priceField.getText().trim();
+                String stockString = stockField.getText().trim();
+
+                if (code.isEmpty() || name.isEmpty() || priceString.isEmpty() || stockString.isEmpty()) {
+                    showAlert("Validation Error", "All product fields are required.");
+                    return;
+                }
+
+                try {
+                    BigDecimal unitPrice = new BigDecimal(priceString);
+                    int stockQuantity = Integer.parseInt(stockString);
+
+                    if (unitPrice.compareTo(BigDecimal.ZERO) < 0 || stockQuantity < 0) {
+                        showAlert("Validation Error", "Price and stock cannot be negative.");
+                        return;
+                    }
+
+                    ProductDto updated = new ProductDto(product.id(), code, name, unitPrice, stockQuantity, Instant.now());
+                    productDao.upsertAll(java.util.List.of(updated));
+                    refreshTable();
+                    syncActivityLabel.setText("Product updated: " + code);
+
+                    CompletableFuture.runAsync(() -> {
+                        try {
+                            new SyncHttpClient().pushProduct(updated);
+                        } catch (Exception ignored) {}
+                    });
+                } catch (NumberFormatException ex) {
+                    showAlert("Validation Error", "Price must be a valid decimal and stock must be an integer.");
+                }
             }
         });
     }
