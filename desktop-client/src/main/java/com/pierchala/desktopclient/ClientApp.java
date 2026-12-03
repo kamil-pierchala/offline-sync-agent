@@ -323,6 +323,9 @@ public class ClientApp extends Application {
             MenuItem receiveCustomStock = new MenuItem("Receive Stock");
             receiveCustomStock.setStyle("-fx-text-fill: #16a34a; -fx-font-weight: bold;");
 
+            MenuItem issueCustomStock = new MenuItem("Remove Stock");
+            issueCustomStock.setStyle("-fx-text-fill: #ea580c; -fx-font-weight: bold;");
+
             editProductItem.setOnAction(event -> {
                         ProductDto selected = row.getItem();
                         if (selected != null) {
@@ -333,9 +336,9 @@ public class ClientApp extends Application {
             receiveCustomStock.setOnAction(event ->{
                 ProductDto selected = row.getItem();
                 if (selected != null) {
-                    TextInputDialog stockDialog = new TextInputDialog("10");
+                    TextInputDialog stockDialog = new TextInputDialog("1");
                     stockDialog.setTitle("Receive Stock - " + selected.productCode());
-                    stockDialog.setHeaderText("Product: " + selected.name() + " (Current stock: " + selected.stockQuantity() + ")");
+                    stockDialog.setHeaderText("Product: " + selected.name() + " (Available stock: " + selected.stockQuantity() + ")");
                     stockDialog.setContentText("Quantity to add:");
 
                     stockDialog.showAndWait().ifPresent(quantityString -> {
@@ -355,7 +358,7 @@ public class ClientApp extends Application {
                             );
                             productDao.upsertAll(java.util.List.of(updated));
                             refreshTable();
-                            syncActivityLabel.setText("Received +" + quantityToAdd + " stock for " + selected.productCode());
+                            syncActivityLabel.setText("Added +" + quantityToAdd + " item(s) to stock for " + selected.productCode());
 
                             CompletableFuture.runAsync(() -> {
                                 try {
@@ -369,7 +372,56 @@ public class ClientApp extends Application {
                 }
             });
 
-            inventoryMenu.getItems().addAll(editProductItem, receiveCustomStock);
+            issueCustomStock.setOnAction(event -> {
+                ProductDto selected = row.getItem();
+                if (selected != null) {
+                    if (selected.stockQuantity() <= 0) {
+                        showAlert("Out of stock", "Cannot remove stock because current quantity is 0.");
+                        return;
+                    }
+
+                    TextInputDialog stockDialog = new TextInputDialog("1");
+                    stockDialog.setTitle("Issue Stock - " + selected.productCode());
+                    stockDialog.setHeaderText("Product: " + selected.name() + " (Available stock: " + selected.stockQuantity() + ")");
+                    stockDialog.setContentText("Quantity to remove:");
+
+                    stockDialog.showAndWait().ifPresent(quantityString -> {
+                        try {
+                            int quantityToRemove = Integer.parseInt(quantityString.trim());
+                            if (quantityToRemove <= 0) {
+                                showAlert("Validation Error", "Quantity must be greater than zero.");
+                                return;
+                            }
+                            if (quantityToRemove > selected.stockQuantity()) {
+                                showAlert("Validation Error", "Cannot remove " + quantityToRemove + " items. Only " + selected.stockQuantity() + " available.");
+                                return;
+                            }
+
+                            ProductDto updated = new ProductDto(
+                                    selected.id(),
+                                    selected.productCode(),
+                                    selected.name(),
+                                    selected.unitPrice(),
+                                    selected.stockQuantity() - quantityToRemove,
+                                    Instant.now()
+                            );
+                            productDao.upsertAll(java.util.List.of(updated));
+                            refreshTable();
+                            syncActivityLabel.setText("Removed " + quantityToRemove + " item(s) from stock for " + selected.productCode());
+
+                            CompletableFuture.runAsync(() -> {
+                                try {
+                                    new SyncHttpClient().issueStock(selected.id(), quantityToRemove);
+                                } catch (Exception ignored) {}
+                            });
+                        } catch (NumberFormatException ex) {
+                            showAlert("Validation Error", "Quantity must be a valid integer.");
+                        }
+                    });
+                }
+            });
+
+            inventoryMenu.getItems().addAll(editProductItem, receiveCustomStock, issueCustomStock);
             row.setOnContextMenuRequested(event -> {
                 if (!row.isEmpty()) {
                     inventoryMenu.show(row, event.getScreenX(), event.getScreenY());

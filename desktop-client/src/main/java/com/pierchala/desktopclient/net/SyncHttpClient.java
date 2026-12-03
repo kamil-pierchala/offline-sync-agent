@@ -186,4 +186,21 @@ public class SyncHttpClient {
             throw new IOException("Failed to receive stock: " + response.statusCode());
         }
     }
+
+    public ProductDto issueStock(UUID productId, int quantity) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create("http://localhost:8080/api/inventory/products/" + productId + "/issue-stock?quantity=" + quantity))
+                .timeout(Duration.ofSeconds(10))
+                .header("Accept", "application/json")
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build();
+
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+
+        if (response.statusCode() == 200) {
+            return objectMapper.readValue(response.body(), ProductDto.class);
+        } else {
+            throw new IOException("Failed to issue stock, HTTP " + response.statusCode());
+        }
+    }
 }
