@@ -12,6 +12,7 @@ import com.pierchala.synccore.model.ProductDto;
 import com.pierchala.synccore.model.SyncStatus;
 import com.pierchala.synccore.model.CustomerDto;
 import com.pierchala.desktopclient.db.CustomerDao;
+import com.pierchala.desktopclient.report.InvoicePdfGenerator;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleObjectProperty;
@@ -123,13 +124,16 @@ public class ClientApp extends Application {
         Button exportCsvButton = new Button("Export CSV");
         exportCsvButton.setStyle("-fx-background-color: #0f766e; -fx-text-fill: white; -fx-font-weight: bold;");
 
+        Button generateInvoiceButton = new Button("Generate Invoice (PDF)");
+        generateInvoiceButton.setStyle("-fx-background-color: #7c3aed; -fx-text-fill: white; -fx-font-weight: bold;");
+
         Label summaryLabel = new Label("Visible orders: 0 | Total: 0.00");
         summaryLabel.setStyle("-fx-font-weight: bold; -fx-text-fill: #1f2937;");
 
         Region filterSpacer = new Region();
         HBox.setHgrow(filterSpacer, Priority.ALWAYS);
 
-        HBox filterBox = new HBox(10, new Label("Filter:"), searchField, syncFilterBox, clearFilterButton, exportCsvButton, filterSpacer, summaryLabel);
+        HBox filterBox = new HBox(10, new Label("Filter:"), searchField, syncFilterBox, clearFilterButton, exportCsvButton, generateInvoiceButton, filterSpacer, summaryLabel);
         filterBox.setPadding(new Insets(4, 10, 4, 10));
         filterBox.setAlignment(Pos.CENTER_LEFT);
         filterBox.setStyle("-fx-background-color: #f3f4f6; -fx-background-radius: 6;");
@@ -455,6 +459,34 @@ public class ClientApp extends Application {
                     showAlert("Export Error", "Failed to save CSV file: " + ex.getMessage());
                 }
             }
+        });
+
+        generateInvoiceButton.setOnAction(e -> {
+            LocalOrder selectedOrder = tableView.getSelectionModel().getSelectedItem();
+            if (selectedOrder == null) {
+                showAlert("Selection Required", "Please select an order from the table first to generate an invoice.");
+                return;
+            }
+
+            FileChooser fileChooser = new FileChooser();
+            fileChooser.setTitle("Save Invoice PDF");
+            fileChooser.setInitialFileName("Invoice_" + selectedOrder.orderNumber() + ".pdf");
+            fileChooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("PDF Files (*.pdf)", "*.pdf"));
+
+            File file = fileChooser.showSaveDialog(stage);
+            if (file != null) {
+                try {
+                    var matchingCustomer = customerList.stream()
+                            .filter(c -> c.companyName().equalsIgnoreCase(selectedOrder.customerName()))
+                            .findFirst();
+
+                    InvoicePdfGenerator.generateInvoice(selectedOrder, matchingCustomer, file);
+                    syncActivityLabel.setText("Generated PDF Invoice: " + file.getName());
+                } catch (Exception ex) {
+                    showAlert("PDF Generation Error", "Failed to generate invoice PDF: " + ex.getMessage());
+                }
+            }
+
         });
 
         // Update detail items table when order selection changes
