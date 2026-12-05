@@ -252,6 +252,25 @@ public class ClientApp extends Application {
         TableColumn<ProductDto, Integer> colStockQty = new TableColumn<>("Stock Quantity");
         colStockQty.setCellValueFactory(cellData ->
                 new SimpleObjectProperty<>(cellData.getValue().stockQuantity()));
+        colStockQty.setCellFactory(column -> new TableCell<>() {
+            @Override
+            protected void updateItem(Integer stockQuantity, boolean empty) {
+                super.updateItem(stockQuantity, empty);
+                if (empty || stockQuantity == null) {
+                    setText(null);
+                    setStyle("");
+                } else {
+                    setText(String.valueOf(stockQuantity));
+                    if (stockQuantity == 0) {
+                        setStyle("-fx-text-fill: #dc2626; -fx-font-weight: bold;");
+                    } else if (stockQuantity < 5) {
+                        setStyle("-fx-text-fill: #ea580c; -fx-font-weight: bold;");
+                    } else {
+                        setStyle("-fx-text-fill: #16a34a; -fx-font-weight: bold;");
+                    }
+                }
+            }
+        });
 
         productTableView.getColumns().addAll(colProductCode, colProductName, colCatalogPrice, colStockQty);
         productTableView.setItems(productList);
