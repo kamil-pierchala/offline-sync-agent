@@ -61,4 +61,17 @@ public class ProductDao {
         }
         return list;
     }
+
+    public void decrementStock(UUID productId, int quantityToDeduct) {
+        String sql = "UPDATE products SET stock_quantity = MAX(0, stock_quantity - ?), updated_at = ? WHERE id = ?";
+        try (Connection connection = DatabaseManager.getConnection();
+             PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setInt(1, Math.max(0, quantityToDeduct));
+            ps.setString(2, Instant.now().toString());
+            ps.setString(3, productId.toString());
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new RuntimeException("Failed to decrement local product stock: " + productId, e);
+        }
+    }
 }

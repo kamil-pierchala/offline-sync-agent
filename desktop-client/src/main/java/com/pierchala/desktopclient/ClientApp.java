@@ -656,9 +656,15 @@ public class ClientApp extends Application {
                     return;
                 }
 
+                if (qty > selectedProduct.stockQuantity()) {
+                    showAlert("Insufficient Stock", "Only " + selectedProduct.stockQuantity() + " unit(s) available in stock for " + selectedProduct.productCode() + ".");
+                    return;
+                }
+
                 String formattedProductName = selectedProduct.productCode() + " - " + selectedProduct.name();
                 OrderItemDto newItem = new OrderItemDto(UUID.randomUUID(), formattedProductName, qty, unitPrice);
                 orderDao.addItemToOrder(selectedOrder.id(), newItem);
+                productDao.decrementStock(selectedProduct.id(), qty);
 
                 productComboBox.setValue(null);
                 qtyField.clear();
