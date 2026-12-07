@@ -74,4 +74,17 @@ public class ProductDao {
             throw new RuntimeException("Failed to decrement local product stock: " + productId, e);
         }
     }
+
+    public void incrementStockByCode(String productCode, int quantityToAdd) {
+        String sql = "UPDATE products SET stock_quantity = stock_quantity + ?, updated_at = ? WHERE product_code = ?";
+        try (Connection connection = DatabaseManager.getConnection();
+             PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setInt(1, Math.max(0, quantityToAdd));
+            ps.setString(2, Instant.now().toString());
+            ps.setString(3, productCode);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new RuntimeException("Failed to increment local product stock for code: " + productCode, e);
+        }
+    }
 }

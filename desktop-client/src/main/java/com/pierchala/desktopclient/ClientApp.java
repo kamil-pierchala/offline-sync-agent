@@ -567,6 +567,10 @@ public class ClientApp extends Application {
                 LocalOrder selectedOrder = tableView.getSelectionModel().getSelectedItem();
                 if (selectedItem != null && selectedOrder != null) {
                     orderDao.removeItemFromOrder(selectedOrder.id(), selectedItem);
+                    if (selectedItem.productName() != null && selectedItem.productName().contains(" - ")) {
+                        String code = selectedItem.productName().split(" - ", 2)[0].trim();
+                        productDao.incrementStockByCode(code, selectedItem.quantity());
+                    }
                     UUID orderId = selectedOrder.id();
                     refreshTable();
                     orderList.stream()
@@ -1156,6 +1160,12 @@ public class ClientApp extends Application {
 
                     OrderItemDto updatedItem = new OrderItemDto(item.id(), product, quantity, unitPrice);
                     orderDao.updateItemInOrder(parentOrder.id(), item, updatedItem);
+
+                    int quantityDelta = quantity - item.quantity();
+                    if (quantityDelta != 0 && product.contains(" - ")) {
+                        String code = product.split(" - ", 2)[0].trim();
+                        productDao.incrementStockByCode(code, -quantityDelta);
+                    }
 
                     UUID orderId = parentOrder.id();
                     refreshTable();

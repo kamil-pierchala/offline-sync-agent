@@ -127,6 +127,7 @@ public class SyncService {
                                     ));
                                 }
                             }
+                            deductStockForItems(dto.items());
                             orderRepository.save(newEntity);
                             results.add(new SyncBatchResponse.SyncedItem(dto.id(), 1L, true, null));
                         }
