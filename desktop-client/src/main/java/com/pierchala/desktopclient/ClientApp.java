@@ -127,13 +127,16 @@ public class ClientApp extends Application {
         Button generateInvoiceButton = new Button("Generate Invoice (PDF)");
         generateInvoiceButton.setStyle("-fx-background-color: #7c3aed; -fx-text-fill: white; -fx-font-weight: bold;");
 
+        Button sellerSettingsButton = new Button("Seller Info");
+        sellerSettingsButton.setStyle("-fx-background-color: #4b5563; -fx-text-fill: white; -fx-font-weight: bold;");
+
         Label summaryLabel = new Label("Visible orders: 0 | Total: 0.00");
         summaryLabel.setStyle("-fx-font-weight: bold; -fx-text-fill: #1f2937;");
 
         Region filterSpacer = new Region();
         HBox.setHgrow(filterSpacer, Priority.ALWAYS);
 
-        HBox filterBox = new HBox(10, new Label("Filter:"), searchField, syncFilterBox, clearFilterButton, exportCsvButton, generateInvoiceButton, filterSpacer, summaryLabel);
+        HBox filterBox = new HBox(10, new Label("Filter:"), searchField, syncFilterBox, clearFilterButton, exportCsvButton, generateInvoiceButton, sellerSettingsButton, filterSpacer, summaryLabel);
         filterBox.setPadding(new Insets(4, 10, 4, 10));
         filterBox.setAlignment(Pos.CENTER_LEFT);
         filterBox.setStyle("-fx-background-color: #f3f4f6; -fx-background-radius: 6;");
@@ -507,6 +510,8 @@ public class ClientApp extends Application {
             }
 
         });
+
+        sellerSettingsButton.setOnAction(e -> showSellerSettingsDialog());
 
         // Update detail items table when order selection changes
         Label selectedOrderLabel = new Label("Order items (Select an order above to view or add items):");
@@ -1359,6 +1364,43 @@ public class ClientApp extends Application {
                 } catch (NumberFormatException ex) {
                     showAlert("Validation Error", "Price must be a valid decimal and stock must be an integer.");
                 }
+            }
+        });
+    }
+
+    private void showSellerSettingsDialog() {
+        java.util.prefs.Preferences prefs = java.util.prefs.Preferences.userNodeForPackage(InvoicePdfGenerator.class);
+
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Company Profile (Seller Info)");
+        dialog.setHeaderText("Configure seller details printed on generated PDF invoices");
+
+        ButtonType saveButtonType = new ButtonType("Save Profile", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(saveButtonType, ButtonType.CANCEL);
+
+        TextField nameField = new TextField(prefs.get("sellerName", "Offline-First Sync ERP Sp. z o. o."));
+        TextField taxIdField = new TextField(prefs.get("sellerTaxId", "PL-525-000-11-22"));
+        TextField addressField = new TextField(prefs.get("sellerAddress", "ul. Technologiczna 12, 59-220 Legnica"));
+        TextField emailField = new TextField(prefs.get("sellerEmail", "billing@sync-erp.local"));
+
+        VBox content = new VBox(10);
+        content.setPadding(new Insets(15));
+        content.getChildren().addAll(
+                new Label("Company Name:"), nameField,
+                new Label("Tax ID (NIP):"), taxIdField,
+                new Label("Address:"), addressField,
+                new Label("E-mail:"), emailField
+        );
+
+        dialog.getDialogPane().setContent(content);
+
+        dialog.showAndWait().ifPresent(response -> {
+            if (response == saveButtonType) {
+                prefs.put("sellerName", nameField.getText().trim());
+                prefs.put("sellerTaxId", taxIdField.getText().trim());
+                prefs.put("sellerAddress", addressField.getText().trim());
+                prefs.put("sellerEmail", emailField.getText().trim());
+                syncActivityLabel.setText("Updated seller profile for PDF invoices.");
             }
         });
     }

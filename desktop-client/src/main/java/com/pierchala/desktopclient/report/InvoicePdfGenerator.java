@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Optional;
+import java.util.prefs.Preferences;
 
 public class InvoicePdfGenerator {
 
@@ -52,15 +53,21 @@ public class InvoicePdfGenerator {
         partiesTable.setWidthPercentage(100);
         partiesTable.setSpacingAfter(20);
 
+        Preferences prefs = Preferences.userNodeForPackage(InvoicePdfGenerator.class);
+        String sellerName = prefs.get("sellerName", "Offline-First Sync ERP Sp. z o. o.");
+        String sellerTaxId = prefs.get("sellerTaxId", "PL-525-000-11-22");
+        String sellerAddress = prefs.get("sellerAddress", "ul. Technologiczna 12, 59-220 Legnica");
+        String sellerEmail = prefs.get("sellerEmail", "billing@sync-erp.local");
+
         PdfPCell sellerCell = new PdfPCell();
         sellerCell.setBorderColor(new Color(209, 213, 219));
         sellerCell.setPadding(10);
         sellerCell.addElement(new Paragraph("SELLER:", sectionFont));
         sellerCell.addElement(new Paragraph(
-                "Offline-First Sync ERP Sp. z o. o.\n" +
-                        "Tax ID (NIP): PL-525-000-11-22\n" +
-                        "ul. Technologiczna 12, 59-220 Legnica\n" +
-                        "billing@sync-erp.local",
+                sellerName + "\n" +
+                        "Tax ID (NIP): " + sellerTaxId + "\n" +
+                        sellerAddress + "\n" +
+                        sellerEmail,
                 regularFont
         ));
 
