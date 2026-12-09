@@ -22,6 +22,7 @@ import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
+import javafx.scene.chart.*;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
@@ -38,12 +39,16 @@ import java.nio.file.Files;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalTime;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 
 public class ClientApp extends Application {
 
@@ -57,6 +62,7 @@ public class ClientApp extends Application {
     private final ObservableList<OrderItemDto> selectedOrderItemsList = FXCollections.observableArrayList();
     private TableView<LocalOrder> tableView;
     private TableView<OrderItemDto> itemsTableView;
+    private Runnable dashboardRefresher = () -> {};
 
     // Background auto-sync scheduler and concurrency control
     private final ScheduledExecutorService autoSyncScheduler = Executors.newSingleThreadScheduledExecutor();
@@ -986,7 +992,131 @@ public class ClientApp extends Application {
         Tab customersTab = new Tab("Customers (CRM)", customersModuleBox);
         customersTab.setClosable(false);
 
-        moduleTabPane.getTabs().addAll(ordersTab, inventoryTab, customersTab);
+        // Dashboard & Analytics module view
+        Label kpiRevenueValue = new Label("0.00");
+        kpiRevenueValue.setStyle("-fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: #16a34a;");
+        VBox kpiRevenueCard = createKpiCard("Total Revenue", kpiRevenueValue);
+
+        Label kpiOrdersValue = new Label("0");
+        kpiOrdersValue.setStyle("-fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: #2563eb;");
+        VBox kpiOrdersCard = createKpiCard("Active Orders", kpiOrdersValue);
+
+        Label kpiCustomersValue = new Label("0");
+        kpiCustomersValue.setStyle("-fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: #7c3aed;");
+        VBox kpiCustomersCard = createKpiCard("Customers (CRM)", kpiCustomersValue);
+
+        Label kpiInventoryValue = new Label("0.00");
+        kpiInventoryValue.setStyle("-fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: #0f766e;");
+        VBox kpiInventoryCard = createKpiCard("Inventory Value", kpiInventoryValue);
+
+        HBox kpiCardsBox = new HBox(12, kpiRevenueCard, kpiOrdersCard, kpiCustomersCard, kpiInventoryCard);
+
+        // Orders by ERP status chart
+        PieChart statusPieChart = new PieChart();
+        statusPieChart.setTitle("Orders by ERP Status");
+        statusPieChart.setLegendVisible(true);
+
+        // Top customers revenue bar chart
+        CategoryAxis xAxis = new CategoryAxis();
+        xAxis.setLabel("Customer");
+        NumberAxis yAxis = new NumberAxis();
+        yAxis.setLabel("Revenue");
+
+        BarChart<String, Number> topCustomersChart = new BarChart<>(xAxis, yAxis);
+        topCustomersChart.setTitle("Top 5 Customers by Revenue");
+        topCustomersChart.setLegendVisible(false);
+        topCustomersChart.setAnimated(false);
+
+        HBox chartsBox = new HBox(12, statusPieChart, topCustomersChart);
+        HBox.setHgrow(statusPieChart, Priority.ALWAYS);
+        HBox.setHgrow(topCustomersChart, Priority.ALWAYS);
+        VBox.setVgrow(chartsBox, Priority.ALWAYS);
+
+        // Low stock alerts table (< 5 units)
+        Label lowStockLabel = new Label("Low Stock Alerts (< 5 units in stock):");
+        lowStockLabel.setStyle("-fx-font-weight: bold; -fx-text-fill: #dc2626;");
+
+        ObservableList<ProductDto> lowStockProducts = FXCollections.observableArrayList();
+        TableView<ProductDto> lowStockTable = new TableView<>(lowStockProducts);
+        lowStockTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        lowStockTable.setPrefHeight(140);
+
+        TableColumn<ProductDto, String> colAlertCode = new TableColumn<>("Product Code");
+        colAlertCode.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().productCode()));
+
+        TableColumn<ProductDto, String> colAlertName = new TableColumn<>("Product Name");
+        colAlertName.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().name()));
+
+        TableColumn<ProductDto, Integer> colAlertQty = new TableColumn<>("Remaining Stock");
+        colAlertQty.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue().stockQuantity()));
+        colAlertQty.setCellFactory(column -> new TableCell<>() {
+            @Override
+            protected void updateItem(Integer qty, boolean empty) {
+                super.updateItem(qty, empty);
+                if (empty || qty == null) {
+                    setText(null);
+                    setStyle("");
+                } else {
+                    setText(String.valueOf(qty));
+                    setStyle(qty == 0
+                            ? "-fx-text-fill: #dc2626; -fx-font-weight: bold;"
+                            : "-fx-text-fill: #ea580c; -fx-font-weight: bold;");
+                }
+            }
+        });
+
+        lowStockTable.getColumns().addAll(colAlertCode, colAlertName, colAlertQty);
+
+        dashboardRefresher = () -> {
+            BigDecimal totalRevenue = orderList.stream()
+                    .map(LocalOrder::totalAmount)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            BigDecimal inventoryValue = productList.stream()
+                    .map(p -> p.unitPrice().multiply(BigDecimal.valueOf(p.stockQuantity())))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            kpiRevenueValue.setText(totalRevenue.toPlainString());
+            kpiOrdersValue.setText(String.valueOf(orderList.size()));
+            kpiCustomersValue.setText(String.valueOf(customerList.size()));
+            kpiInventoryValue.setText(inventoryValue.toPlainString());
+
+            // Update pie chart
+            Map<String, Long> countsByStatus = orderList.stream()
+                    .collect(Collectors.groupingBy(LocalOrder::status, Collectors.counting()));
+            ObservableList<PieChart.Data> pieData = FXCollections.observableArrayList();
+            countsByStatus.forEach((status, count) ->
+                    pieData.add(new PieChart.Data(status + " (" + count + ")", count)));
+            statusPieChart.setData(pieData);
+
+            // Update top 5 customers bar chart
+            Map<String, BigDecimal> revenueByCustomer = orderList.stream()
+                    .collect(Collectors.groupingBy(
+                            LocalOrder::customerName,
+                            Collectors.reducing(BigDecimal.ZERO, LocalOrder::totalAmount, BigDecimal::add)
+                    ));
+
+            XYChart.Series<String, Number> series = new XYChart.Series<>();
+            revenueByCustomer.entrySet().stream()
+                    .sorted(Map.Entry.comparingByValue(Comparator.reverseOrder()))
+                    .limit(5)
+                    .forEach(entry -> series.getData().add(new XYChart.Data<>(entry.getKey(), entry.getValue())));
+            topCustomersChart.getData().setAll(List.of(series));
+
+            // Update low stock alerts
+            lowStockProducts.setAll(productList.stream()
+                    .filter(p -> p.stockQuantity() < 5)
+                    .sorted(Comparator.comparingInt(ProductDto::stockQuantity))
+                    .toList());
+        };
+
+        VBox dashboardModuleBox = new VBox(12, kpiCardsBox, chartsBox, lowStockLabel, lowStockTable);
+        dashboardModuleBox.setPadding(new Insets(10));
+
+        Tab dashboardTab = new Tab("Dashboard & Analytics", dashboardModuleBox);
+        dashboardTab.setClosable(false);
+
+        moduleTabPane.getTabs().addAll(ordersTab, inventoryTab, customersTab, dashboardTab);
 
         // Main layout container
         VBox root = new VBox(10, moduleTabPane, statusBar);
@@ -1074,6 +1204,7 @@ public class ClientApp extends Application {
         orderList.setAll(orderDao.findAllActive());
         productList.setAll(productDao.findAll());
         customerList.setAll(customerDao.findAll());
+        dashboardRefresher.run();
     }
 
     private void showAlert(String title, String message) {
@@ -1403,6 +1534,17 @@ public class ClientApp extends Application {
                 syncActivityLabel.setText("Updated seller profile for PDF invoices.");
             }
         });
+    }
+
+    private VBox createKpiCard(String title, Label valueLabel) {
+        Label titleLabel = new Label(title);
+        titleLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #6b7280; -fx-font-weight: bold;");
+
+        VBox card = new VBox(4, titleLabel, valueLabel);
+        card.setPadding(new Insets(12));
+        card.setStyle("-fx-background-color: #f9fafb; -fx-border-color: #e5e7eb; -fx-border-radius: 8; -fx-background-radius: 8;");
+        HBox.setHgrow(card, Priority.ALWAYS);
+        return card;
     }
 
     public static void main(String[] args) {
