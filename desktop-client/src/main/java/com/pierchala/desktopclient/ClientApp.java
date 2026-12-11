@@ -136,13 +136,19 @@ public class ClientApp extends Application {
         Button sellerSettingsButton = new Button("Seller Info");
         sellerSettingsButton.setStyle("-fx-background-color: #4b5563; -fx-text-fill: white; -fx-font-weight: bold;");
 
+        java.util.prefs.Preferences uiPrefs = java.util.prefs.Preferences.userNodeForPackage(ClientApp.class);
+        boolean[] isDarkMode = { uiPrefs.getBoolean("darkMode", false) };
+
+        Button themeToggleButton = new Button(isDarkMode[0] ? "Light Mode" : "Dark Mode");
+        themeToggleButton.setStyle("-fx-background-color: #374151; -fx-text-fill: white; -fx-font-weight: bold;");
+
         Label summaryLabel = new Label("Visible orders: 0 | Total: 0.00");
         summaryLabel.setStyle("-fx-font-weight: bold; -fx-text-fill: #1f2937;");
 
         Region filterSpacer = new Region();
         HBox.setHgrow(filterSpacer, Priority.ALWAYS);
 
-        HBox filterBox = new HBox(10, new Label("Filter:"), searchField, syncFilterBox, clearFilterButton, exportCsvButton, generateInvoiceButton, sellerSettingsButton, filterSpacer, summaryLabel);
+        HBox filterBox = new HBox(10, new Label("Filter:"), searchField, syncFilterBox, clearFilterButton, exportCsvButton, generateInvoiceButton, sellerSettingsButton, themeToggleButton, filterSpacer, summaryLabel);
         filterBox.setPadding(new Insets(4, 10, 4, 10));
         filterBox.setAlignment(Pos.CENTER_LEFT);
         filterBox.setStyle("-fx-background-color: #f3f4f6; -fx-background-radius: 6;");
@@ -1127,6 +1133,14 @@ public class ClientApp extends Application {
         stage.setScene(scene);
         stage.show();
 
+        applyTheme(scene, isDarkMode[0]);
+        themeToggleButton.setOnAction(e -> {
+            isDarkMode[0] = !isDarkMode[0];
+            uiPrefs.putBoolean("darkMode", isDarkMode[0]);
+            themeToggleButton.setText(isDarkMode[0] ? "Light Mode" : "Dark Mode");
+            applyTheme(scene, isDarkMode[0]);
+        });
+
         // Load persisted orders and products from the local SQLite database
         refreshTable();
 
@@ -1545,6 +1559,72 @@ public class ClientApp extends Application {
         card.setStyle("-fx-background-color: #f9fafb; -fx-border-color: #e5e7eb; -fx-border-radius: 8; -fx-background-radius: 8;");
         HBox.setHgrow(card, Priority.ALWAYS);
         return card;
+    }
+
+    private void applyTheme(Scene scene, boolean darkMode) {
+        scene.getStylesheets().clear();
+        if (darkMode) {
+            String darkCss = """
+                    .root {
+                        -fx-base: #1f2937;
+                        -fx-background: #111827;
+                        -fx-control-inner-background: #1f2937;
+                        -fx-control-inner-background-alt: #17202e;
+                        -fx-text-background-color: #f9fafb;
+                        -fx-text-fill: #f9fafb;
+                        -fx-prompt-text-fill: #9ca3af;
+                    }
+                    .label, .check-box, .radio-button {
+                        -fx-text-fill: #f3f4f6;
+                    }
+                    .text-field, .text-area, .combo-box .list-cell {
+                        -fx-text-fill: #f9fafb;
+                        -fx-prompt-text-fill: #9ca3af;
+                    }
+                    .table-view, .tab-pane, .dialog-pane {
+                        -fx-background-color: #1f2937;
+                        -fx-border-color: #374151;
+                    }
+                    .table-view .column-header .label {
+                        -fx-text-fill: #f9fafb;
+                        -fx-font-weight: bold;
+                    }
+                    .table-view .column-header, .table-view .column-header-background .filler {
+                        -fx-background-color: #111827;
+                    }
+                    .table-row-cell {
+                        -fx-text-fill: #f3f4f6;
+                    }
+                    .table-cell {
+                        -fx-text-fill: #f3f4f6;
+                    }
+                    .table-row-cell:selected {
+                        -fx-background-color: #2563eb;
+                    }
+                    .table-row-cell:selected .table-cell {
+                        -fx-text-fill: #ffffff;
+                    }
+                    .tab .tab-label {
+                        -fx-text-fill: #e5e7eb;
+                    }
+                    .tab:selected .tab-label {
+                        -fx-text-fill: #ffffff;
+                        -fx-font-weight: bold;
+                    }
+                    .chart-plot-background {
+                        -fx-background-color: #1f2937;
+                    }
+                    .chart-title, .axis-label, .chart-legend, .chart-legend-item {
+                        -fx-text-fill: #f9fafb;
+                    }
+                    .axis {
+                        -fx-tick-label-fill: #e5e7eb;
+                    }
+                    """;
+            String encoded = java.util.Base64.getEncoder()
+                    .encodeToString(darkCss.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            scene.getStylesheets().add("data:text/css;base64," + encoded);
+        }
     }
 
     public static void main(String[] args) {
