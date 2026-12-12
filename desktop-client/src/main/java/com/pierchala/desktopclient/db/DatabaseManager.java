@@ -71,6 +71,18 @@ public class DatabaseManager {
                 );
                 """;
 
+        String createSyncLogsTableSql = """
+            CREATE TABLE IF NOT EXISTS sync_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp TEXT NOT NULL,
+                trigger_type TEXT NOT NULL,
+                status TEXT NOT NULL,
+                pushed_count INTEGER NOT NULL DEFAULT 0,
+                pulled_count INTEGER NOT NULL DEFAULT 0,
+                details TEXT
+            );
+            """;
+
         try (Connection conn = getConnection();
              Statement stmt = conn.createStatement()) {
             stmt.execute("PRAGMA foreign_keys = ON;");
@@ -79,6 +91,7 @@ public class DatabaseManager {
             stmt.execute(createMetadataTableSql);
             stmt.execute(createProductsTableSql);
             stmt.execute(createCustomersTableSql);
+            stmt.execute(createSyncLogsTableSql);
         } catch (SQLException e) {
             throw new RuntimeException("Failed to initialize SQLite database", e);
         }

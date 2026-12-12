@@ -1,9 +1,8 @@
 package com.pierchala.desktopclient;
 
-import com.pierchala.desktopclient.db.DatabaseManager;
-import com.pierchala.desktopclient.db.OrderDao;
-import com.pierchala.desktopclient.db.ProductDao;
+import com.pierchala.desktopclient.db.*;
 import com.pierchala.desktopclient.model.LocalOrder;
+import com.pierchala.desktopclient.model.SyncLogEntry;
 import com.pierchala.desktopclient.net.SyncHttpClient;
 import com.pierchala.desktopclient.sync.SyncCoordinator;
 import com.pierchala.synccore.model.OrderDto;
@@ -11,7 +10,6 @@ import com.pierchala.synccore.model.OrderItemDto;
 import com.pierchala.synccore.model.ProductDto;
 import com.pierchala.synccore.model.SyncStatus;
 import com.pierchala.synccore.model.CustomerDto;
-import com.pierchala.desktopclient.db.CustomerDao;
 import com.pierchala.desktopclient.report.InvoicePdfGenerator;
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -54,6 +52,7 @@ public class ClientApp extends Application {
 
     private final CustomerDao customerDao = new CustomerDao();
     private final OrderDao orderDao = new OrderDao();
+    private final SyncLogDao syncLogDao = new SyncLogDao();
     private final ProductDao productDao = new ProductDao();
     private final SyncCoordinator syncCoordinator = new SyncCoordinator(orderDao, new SyncHttpClient());
     private final ObservableList<CustomerDto> customerList = FXCollections.observableArrayList();
@@ -61,6 +60,7 @@ public class ClientApp extends Application {
     private final ObservableList<ProductDto> productList = FXCollections.observableArrayList();
     private final ObservableList<OrderItemDto> selectedOrderItemsList = FXCollections.observableArrayList();
     private TableView<LocalOrder> tableView;
+    private Scene mainScene;
     private TableView<OrderItemDto> itemsTableView;
     private Runnable dashboardRefresher = () -> {};
 
@@ -141,6 +141,10 @@ public class ClientApp extends Application {
 
         Button themeToggleButton = new Button(isDarkMode[0] ? "Light Mode" : "Dark Mode");
         themeToggleButton.setStyle("-fx-background-color: #374151; -fx-text-fill: white; -fx-font-weight: bold;");
+
+        Button syncHistoryButton = new Button("Sync History");
+        syncHistoryButton.setStyle("-fx-font-size: 11px; -fx-padding: 2 8 2 8;");
+        syncHistoryButton.setOnAction(e -> showSyncHistoryDialog());
 
         Label summaryLabel = new Label("Visible orders: 0 | Total: 0.00");
         summaryLabel.setStyle("-fx-font-weight: bold; -fx-text-fill: #1f2937;");
@@ -831,7 +835,7 @@ public class ClientApp extends Application {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        HBox statusBar = new HBox(12, networkStatusBox, syncActivityLabel, spacer);
+        HBox statusBar = new HBox(12, networkStatusBox, syncActivityLabel, spacer, syncHistoryButton);
         statusBar.setAlignment(Pos.CENTER_LEFT);
         statusBar.setPadding(new Insets(4, 2, 4, 2));
 
@@ -1129,16 +1133,16 @@ public class ClientApp extends Application {
         root.setPadding(new Insets(10));
         VBox.setVgrow(moduleTabPane, Priority.ALWAYS);
 
-        Scene scene = new Scene(root, 920, 680);
-        stage.setScene(scene);
+        mainScene = new Scene(root, 920, 680);
+        stage.setScene(mainScene);
         stage.show();
 
-        applyTheme(scene, isDarkMode[0]);
+        applyTheme(mainScene, isDarkMode[0]);
         themeToggleButton.setOnAction(e -> {
             isDarkMode[0] = !isDarkMode[0];
             uiPrefs.putBoolean("darkMode", isDarkMode[0]);
             themeToggleButton.setText(isDarkMode[0] ? "Light Mode" : "Dark Mode");
-            applyTheme(scene, isDarkMode[0]);
+            applyTheme(mainScene, isDarkMode[0]);
         });
 
         // Load persisted orders and products from the local SQLite database
@@ -1182,6 +1186,17 @@ public class ClientApp extends Application {
                         LocalTime.now().getSecond(),
                         result.pushedCount(), result.pulledCount()));
             }
+
+            String triggerType = isBackground ? "AUTO" : "MANUAL";
+            if (result.pushedCount() > 0 || result.pulledCount() > 0 || !isBackground) {
+                syncLogDao.insertLog(
+                        triggerType,
+                        "SUCCESS",
+                        result.pushedCount(),
+                        result.pulledCount(),
+                        "Synchronization completed successfully"
+                );
+            }
         })).exceptionally(throwable -> {
             Platform.runLater(() -> {
                 setConnectionState(false);
@@ -1190,6 +1205,11 @@ public class ClientApp extends Application {
 
                 if (!isBackground) {
                     showAlert("Sync Error", "Could not reach server: " + throwable.getCause().getMessage());
+                }
+
+                if (!isBackground) {
+                    String errMsg = throwable.getCause() != null ? throwable.getCause().getMessage() : throwable.getMessage();
+                    syncLogDao.insertLog("MANUAL", "FAILED", 0, 0, errMsg);
                 }
             });
             return null;
@@ -1625,6 +1645,72 @@ public class ClientApp extends Application {
                     .encodeToString(darkCss.getBytes(java.nio.charset.StandardCharsets.UTF_8));
             scene.getStylesheets().add("data:text/css;base64," + encoded);
         }
+    }
+
+    private void applyCurrentTheme(Dialog<?> dialog) {
+        if (mainScene != null && !mainScene.getStylesheets().isEmpty()) {
+            dialog.getDialogPane().getStylesheets().setAll(mainScene.getStylesheets());
+        }
+    }
+
+    private void showSyncHistoryDialog() {
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Sync & Audit Log Viewer");
+        dialog.setHeaderText("Local synchronization history (last 100 events)");
+
+        ButtonType clearButtonType = new ButtonType("Clear Logs", ButtonBar.ButtonData.LEFT);
+        dialog.getDialogPane().getButtonTypes().addAll(clearButtonType, ButtonType.CLOSE);
+
+        ObservableList<SyncLogEntry> logItems = FXCollections.observableArrayList(syncLogDao.findRecent(100));
+        TableView<SyncLogEntry> logTable = new TableView<>(logItems);
+        logTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        logTable.setPrefSize(760, 380);
+
+        TableColumn<SyncLogEntry, String> colTime = new TableColumn<>("Timestamp");
+        colTime.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().timestamp()));
+
+        TableColumn<SyncLogEntry, String> colTrigger = new TableColumn<>("Trigger");
+        colTrigger.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().triggerType()));
+
+        TableColumn<SyncLogEntry, String> colStatus = new TableColumn<>("Status");
+        colStatus.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().status()));
+        colStatus.setCellFactory(col -> new TableCell<>() {
+            @Override
+            protected void updateItem(String status, boolean empty) {
+                super.updateItem(status, empty);
+                if (empty || status == null) {
+                    setText(null);
+                    setStyle("");
+                } else {
+                    setText(status);
+                    setStyle("SUCCESS".equals(status)
+                            ? "-fx-text-fill: #16a34a; -fx-font-weight: bold;"
+                            : "-fx-text-fill: #dc2626; -fx-font-weight: bold;");
+                }
+            }
+        });
+
+        TableColumn<SyncLogEntry, Integer> colPushed = new TableColumn<>("Pushed");
+        colPushed.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue().pushedCount()));
+
+        TableColumn<SyncLogEntry, Integer> colPulled = new TableColumn<>("Pulled");
+        colPulled.setCellValueFactory(c -> new SimpleObjectProperty<>(c.getValue().pulledCount()));
+
+        TableColumn<SyncLogEntry, String> colDetails = new TableColumn<>("Details");
+        colDetails.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().details()));
+
+        logTable.getColumns().addAll(colTime, colTrigger, colStatus, colPushed, colPulled, colDetails);
+
+        Button clearBtn = (Button) dialog.getDialogPane().lookupButton(clearButtonType);
+        clearBtn.addEventFilter(javafx.event.ActionEvent.ACTION, event -> {
+            syncLogDao.clearAll();
+            logItems.clear();
+            event.consume(); // Keep dialog open after clearing
+        });
+
+        dialog.getDialogPane().setContent(logTable);
+        applyCurrentTheme(dialog);
+        dialog.showAndWait();
     }
 
     public static void main(String[] args) {
