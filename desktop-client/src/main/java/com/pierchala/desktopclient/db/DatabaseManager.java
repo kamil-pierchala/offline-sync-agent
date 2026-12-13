@@ -1,5 +1,7 @@
 package com.pierchala.desktopclient.db;
 
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -15,6 +17,22 @@ public class DatabaseManager {
 
     public static Connection getConnection() throws SQLException {
         return DriverManager.getConnection(dbUrl);
+    }
+
+    public static Path getDatabaseFilePath() {
+        String rawPath = dbUrl.startsWith("jdbc:sqlite:")
+                ? dbUrl.substring("jdbc:sqlite:".length())
+                : "client_storage.db";
+        return Paths.get(rawPath).toAbsolutePath();
+    }
+
+    public static void flushCheckpoint() {
+        try (Connection conn = getConnection();
+             Statement stmt = conn.createStatement()) {
+            stmt.execute("PRAGMA wal_checkpoint(TRUNCATE);");
+        } catch (SQLException ignored) {
+            // Safe to ignore if database is not using WAL mode
+        }
     }
 
     public static void initializeDatabase() {

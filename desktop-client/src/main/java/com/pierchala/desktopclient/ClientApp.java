@@ -146,6 +146,59 @@ public class ClientApp extends Application {
         syncHistoryButton.setStyle("-fx-font-size: 11px; -fx-padding: 2 8 2 8;");
         syncHistoryButton.setOnAction(e -> showSyncHistoryDialog());
 
+        Button backupDbButton = new Button("Backup DB");
+        backupDbButton.setStyle("-fx-font-size: 11px; -fx-padding: 2 8 2 8;");
+
+        Button restoreDbButton = new Button("Restore DB");
+        restoreDbButton.setStyle("-fx-font-size: 11px; -fx-padding: 2 8 2 8;");
+
+        backupDbButton.setOnAction(e -> {
+            FileChooser fileChooser = new FileChooser();
+            fileChooser.setTitle("Save Local SQLite Database Backup");
+            fileChooser.setInitialFileName("client_storage_backup.db");
+            fileChooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("SQLite Database (*.db)", "*.db"));
+
+            File targetFile = fileChooser.showSaveDialog(stage);
+            if (targetFile != null) {
+                try {
+                    DatabaseManager.flushCheckpoint();
+                    Files.copy(DatabaseManager.getDatabaseFilePath(), targetFile.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    syncActivityLabel.setText("Database backup saved: " + targetFile.getName());
+                } catch (IOException ex) {
+                    showAlert("Backup Error", "Failed to create database backup: " + ex.getMessage());
+                }
+            }
+        });
+
+        restoreDbButton.setOnAction(e -> {
+            FileChooser fileChooser = new FileChooser();
+            fileChooser.setTitle("Select SQLite Database Backup to Restore");
+            fileChooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("SQLite Database (*.db)", "*.db"));
+
+            File sourceFile = fileChooser.showOpenDialog(stage);
+            if (sourceFile != null) {
+                Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+                confirm.setTitle("Confirm Database Restore");
+                confirm.setHeaderText("Overwrite current local database with backup?");
+                confirm.setContentText("All unsynced local changes not present in '" + sourceFile.getName() + "' will be replaced.");
+                applyCurrentTheme(confirm);
+
+                confirm.showAndWait().ifPresent(response -> {
+                    if (response == ButtonType.OK) {
+                        try {
+                            DatabaseManager.flushCheckpoint();
+                            Files.copy(sourceFile.toPath(), DatabaseManager.getDatabaseFilePath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                            DatabaseManager.initializeDatabase();
+                            refreshTable();
+                            syncActivityLabel.setText("Database restored from: " + sourceFile.getName());
+                        } catch (IOException ex) {
+                            showAlert("Restore Error", "Failed to restore database: " + ex.getMessage());
+                        }
+                    }
+                });
+            }
+        });
+
         Label summaryLabel = new Label("Visible orders: 0 | Total: 0.00");
         summaryLabel.setStyle("-fx-font-weight: bold; -fx-text-fill: #1f2937;");
 
@@ -835,7 +888,7 @@ public class ClientApp extends Application {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        HBox statusBar = new HBox(12, networkStatusBox, syncActivityLabel, spacer, syncHistoryButton);
+        HBox statusBar = new HBox(12, networkStatusBox, syncActivityLabel, spacer, backupDbButton, restoreDbButton, syncHistoryButton);
         statusBar.setAlignment(Pos.CENTER_LEFT);
         statusBar.setPadding(new Insets(4, 2, 4, 2));
 
