@@ -22,6 +22,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.chart.*;
 import javafx.scene.control.*;
+import javafx.scene.input.KeyCode;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
@@ -409,6 +410,11 @@ public class ClientApp extends Application {
             }
         });
 
+        newProductCodeField.setOnAction(e -> addProductButton.fire());
+        newProductNameField.setOnAction(e -> addProductButton.fire());
+        newProductPriceField.setOnAction(e -> addProductButton.fire());
+        newProductStockField.setOnAction(e -> addProductButton.fire());
+
         // Context menu for editing products and receiving custom stock deliveries
         productTableView.setRowFactory(tableView -> {
             TableRow<ProductDto> row = new TableRow<>();
@@ -762,6 +768,9 @@ public class ClientApp extends Application {
             }
         });
 
+        qtyField.setOnAction(e -> addItemButton.fire());
+        unitPriceField.setOnAction(e -> addItemButton.fire());
+
         // Context menu for row editing and deletion
         tableView.setRowFactory(tv -> {
             TableRow<LocalOrder> row = new TableRow<>();
@@ -874,6 +883,9 @@ public class ClientApp extends Application {
                 showAlert("Validation Error", "Amount must be a valid number (e.g., 150.50).");
             }
         });
+
+        orderNumberField.setOnAction(e -> addButton.fire());
+        amountField.setOnAction(e -> addButton.fire());
 
         // Manual sync action
         syncButton.setOnAction(e -> triggerSync(false));
@@ -1049,6 +1061,11 @@ public class ClientApp extends Application {
             syncActivityLabel.setText("Customer added: " + comp);
         });
 
+        companyNameField.setOnAction(e -> addCustomerBtn.fire());
+        taxIdField.setOnAction(e -> addCustomerBtn.fire());
+        emailField.setOnAction(e -> addCustomerBtn.fire());
+        cityField.setOnAction(e -> addCustomerBtn.fire());
+
         VBox customersModuleBox = new VBox(10, customerFormBox, customerFilterBox, customerTableView);
         VBox.setVgrow(customerTableView, Priority.ALWAYS);
 
@@ -1181,12 +1198,50 @@ public class ClientApp extends Application {
 
         moduleTabPane.getTabs().addAll(ordersTab, inventoryTab, customersTab, dashboardTab);
 
+        tableView.setOnKeyPressed(event -> {
+            if (event.getCode() == KeyCode.DELETE) {
+                LocalOrder selected = tableView.getSelectionModel().getSelectedItem();
+                if (selected != null) {
+                    orderDao.markAsDeleted(selected.id());
+                    refreshTable();
+                    syncActivityLabel.setText("Order marked as deleted (offline).");
+                }
+            }
+        });
+
+        itemsTableView.setOnKeyPressed(event -> {
+            if (event.getCode() == KeyCode.DELETE) {
+                OrderItemDto selectedItem = itemsTableView.getSelectionModel().getSelectedItem();
+                LocalOrder selectedOrder = tableView.getSelectionModel().getSelectedItem();
+                if (selectedItem != null && selectedOrder != null) {
+                    orderDao.removeItemFromOrder(selectedOrder.id(), selectedItem);
+                    if (selectedItem.productName() != null && selectedItem.productName().contains(" - ")) {
+                        String code = selectedItem.productName().split(" - ", 2)[0].trim();
+                        productDao.incrementStockByCode(code, selectedItem.quantity());
+                    }
+                    UUID orderId = selectedOrder.id();
+                    refreshTable();
+                    orderList.stream()
+                            .filter(o -> o.id().equals(orderId))
+                            .findFirst()
+                            .ifPresent(o -> tableView.getSelectionModel().select(o));
+                    syncActivityLabel.setText("Item removed locally (offline).");
+                }
+            }
+        });
+
         // Main layout container
         VBox root = new VBox(10, moduleTabPane, statusBar);
         root.setPadding(new Insets(10));
         VBox.setVgrow(moduleTabPane, Priority.ALWAYS);
 
         mainScene = new Scene(root, 920, 680);
+        mainScene.setOnKeyPressed(event -> {
+            if (event.getCode() == KeyCode.F5) {
+                triggerSync(false);
+            }
+        });
+
         stage.setScene(mainScene);
         stage.show();
 
