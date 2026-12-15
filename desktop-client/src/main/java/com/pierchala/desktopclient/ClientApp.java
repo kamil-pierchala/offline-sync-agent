@@ -645,7 +645,11 @@ public class ClientApp extends Application {
             deleteLineItem.setOnAction(event -> {
                 OrderItemDto selectedItem = row.getItem();
                 LocalOrder selectedOrder = tableView.getSelectionModel().getSelectedItem();
-                if (selectedItem != null && selectedOrder != null) {
+                if (selectedItem != null && selectedOrder != null && confirmDelete(
+                        "Confirm Item Deletion",
+                        "Remove '" + selectedItem.productName() + "' from order " + selectedOrder.orderNumber() + "?",
+                        "Quantity (" + selectedItem.quantity() + ") will be automatically restored to local inventory."
+                )) {
                     orderDao.removeItemFromOrder(selectedOrder.id(), selectedItem);
                     if (selectedItem.productName() != null && selectedItem.productName().contains(" - ")) {
                         String code = selectedItem.productName().split(" - ", 2)[0].trim();
@@ -804,9 +808,14 @@ public class ClientApp extends Application {
 
             deleteItem.setOnAction(event -> {
                 LocalOrder selected = row.getItem();
-                if (selected != null) {
+                if (selected != null && confirmDelete(
+                        "Confirm Order Deletion",
+                        "Delete order " + selected.orderNumber() + "?",
+                        "This order will be marked as deleted locally and removed from the server on next sync."
+                )) {
                     orderDao.markAsDeleted(selected.id());
                     refreshTable();
+                    syncActivityLabel.setText("Order marked as deleted (offline).");
                 }
             });
 
@@ -1008,7 +1017,11 @@ public class ClientApp extends Application {
 
             deleteCustomerItem.setOnAction(event -> {
                 CustomerDto selected = row.getItem();
-                if (selected != null) {
+                if (selected != null && confirmDelete(
+                        "Confirm Customer Deletion",
+                        "Delete customer '" + selected.companyName() + "'?",
+                        "This customer record will be deleted locally and on the server."
+                )) {
                     customerDao.deleteById(selected.id());
                     refreshTable();
                     syncActivityLabel.setText("Customer deleted: " + selected.companyName());
@@ -1201,7 +1214,11 @@ public class ClientApp extends Application {
         tableView.setOnKeyPressed(event -> {
             if (event.getCode() == KeyCode.DELETE) {
                 LocalOrder selected = tableView.getSelectionModel().getSelectedItem();
-                if (selected != null) {
+                if (selected != null && confirmDelete(
+                        "Confirm Order Deletion",
+                        "Delete order " + selected.orderNumber() + "?",
+                        "This order will be marked as deleted locally and removed from the server on next sync."
+                )) {
                     orderDao.markAsDeleted(selected.id());
                     refreshTable();
                     syncActivityLabel.setText("Order marked as deleted (offline).");
@@ -1213,7 +1230,11 @@ public class ClientApp extends Application {
             if (event.getCode() == KeyCode.DELETE) {
                 OrderItemDto selectedItem = itemsTableView.getSelectionModel().getSelectedItem();
                 LocalOrder selectedOrder = tableView.getSelectionModel().getSelectedItem();
-                if (selectedItem != null && selectedOrder != null) {
+                if (selectedItem != null && selectedOrder != null && confirmDelete(
+                        "Confirm Item Deletion",
+                        "Remove '" + selectedItem.productName() + "' from order " + selectedOrder.orderNumber() + "?",
+                        "Quantity (" + selectedItem.quantity() + ") will be automatically restored to local inventory."
+                )) {
                     orderDao.removeItemFromOrder(selectedOrder.id(), selectedItem);
                     if (selectedItem.productName() != null && selectedItem.productName().contains(" - ")) {
                         String code = selectedItem.productName().split(" - ", 2)[0].trim();
@@ -1355,6 +1376,15 @@ public class ClientApp extends Application {
         alert.setHeaderText(null);
         alert.setContentText(message);
         alert.showAndWait();
+    }
+
+    private boolean confirmDelete(String title, String header, String content) {
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+        confirm.setTitle(title);
+        confirm.setHeaderText(header);
+        confirm.setContentText(content);
+        applyCurrentTheme(confirm);
+        return confirm.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK;
     }
 
     private void showEditDialog(LocalOrder order) {
