@@ -1440,19 +1440,22 @@ public class ClientApp extends Application {
 
         ButtonType saveButtonType = new ButtonType("Save changes", ButtonBar.ButtonData.OK_DONE);
         dialog.getDialogPane().getButtonTypes().addAll(saveButtonType, ButtonType.CANCEL);
+
         TextField productField = new TextField(item.productName());
+        productField.setEditable(false);
         TextField quantityField = new TextField(String.valueOf(item.quantity()));
         TextField unitPriceField = new TextField(item.unitPrice().toPlainString());
 
         VBox content = new VBox(10);
         content.setPadding(new Insets(15));
         content.getChildren().addAll(
-            new Label("Product name: "), productField,
-            new Label("Quantity: "), quantityField,
-            new Label("Unit price: "), unitPriceField
+                new Label("Product name:"), productField,
+                new Label("Quantity:"), quantityField,
+                new Label("Unit price:"), unitPriceField
         );
 
         dialog.getDialogPane().setContent(content);
+        applyCurrentTheme(dialog);
 
         dialog.showAndWait().ifPresent(response -> {
             if (response == saveButtonType) {
@@ -1466,10 +1469,26 @@ public class ClientApp extends Application {
                         return;
                     }
 
+                    int quantityDelta = quantity - item.quantity();
+
+                    // Validate available stock when increasing line item quantity
+                    if (quantityDelta > 0 && product.contains(" - ")) {
+                        String code = product.split(" - ", 2)[0].trim();
+                        var matchingProduct = productList.stream()
+                                .filter(p -> p.productCode().equalsIgnoreCase(code))
+                                .findFirst();
+
+                        if (matchingProduct.isPresent() && quantityDelta > matchingProduct.get().stockQuantity()) {
+                            showAlert("Insufficient Stock",
+                                    "Cannot increase quantity by " + quantityDelta + ". \nOnly "
+                                            + matchingProduct.get().stockQuantity() + " additional unit(s) available in stock for " + code + ".");
+                            return;
+                        }
+                    }
+
                     OrderItemDto updatedItem = new OrderItemDto(item.id(), product, quantity, unitPrice);
                     orderDao.updateItemInOrder(parentOrder.id(), item, updatedItem);
 
-                    int quantityDelta = quantity - item.quantity();
                     if (quantityDelta != 0 && product.contains(" - ")) {
                         String code = product.split(" - ", 2)[0].trim();
                         productDao.incrementStockByCode(code, -quantityDelta);
@@ -1484,7 +1503,7 @@ public class ClientApp extends Application {
 
                     syncActivityLabel.setText("Item updated locally (offline).");
                 } catch (NumberFormatException e) {
-                    showAlert("Validation Error", "Quantity must be an integer and unit price must be a valid number");
+                    showAlert("Validation Error", "Quantity must be an integer and unit price must be a valid number.");
                 }
             }
         });
