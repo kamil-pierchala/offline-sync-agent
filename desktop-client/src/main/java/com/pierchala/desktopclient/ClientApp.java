@@ -346,7 +346,65 @@ public class ClientApp extends Application {
         });
 
         productTableView.getColumns().addAll(colProductCode, colProductName, colCatalogPrice, colStockQty);
-        productTableView.setItems(productList);
+
+        // Search and stock filter bar for Inventory
+        TextField productSearchField = new TextField();
+        productSearchField.setPromptText("Search by product code or name...");
+        productSearchField.setPrefWidth(280);
+
+        ComboBox<String> stockFilterBox = new ComboBox<>();
+        stockFilterBox.getItems().addAll("ALL", "LOW STOCK (< 5)", "OUT OF STOCK (0)");
+        stockFilterBox.setValue("ALL");
+
+        Button clearProductFilterBtn = new Button("Clear filters");
+
+        Label productCountLabel = new Label("Visible products: 0");
+        productCountLabel.setStyle("-fx-font-weight: bold; -fx-text-fill: #1f2937;");
+
+        Region productSpacer = new Region();
+        HBox.setHgrow(productSpacer, Priority.ALWAYS);
+
+        HBox productFilterBox = new HBox(10,
+                new Label("Filter:"), productSearchField, stockFilterBox, clearProductFilterBtn, productSpacer, productCountLabel);
+        productFilterBox.setPadding(new Insets(4, 10, 4, 10));
+        productFilterBox.setAlignment(Pos.CENTER_LEFT);
+        productFilterBox.setStyle("-fx-background-color: #f3f4f6; -fx-background-radius: 6;");
+
+        FilteredList<ProductDto> filteredProducts = new FilteredList<>(productList, p -> true);
+
+        Runnable updateProductFilter = () -> {
+            String query = productSearchField.getText() == null ? "" : productSearchField.getText().trim().toLowerCase();
+            String stockMode = stockFilterBox.getValue();
+
+            filteredProducts.setPredicate(product -> {
+                boolean matchesQuery = query.isEmpty()
+                        || product.productCode().toLowerCase().contains(query)
+                        || product.name().toLowerCase().contains(query);
+
+                boolean matchesStock = switch (stockMode) {
+                    case "LOW STOCK (< 5)" -> product.stockQuantity() < 5;
+                    case "OUT OF STOCK (0)" -> product.stockQuantity() == 0;
+                    default -> true;
+                };
+
+                return matchesQuery && matchesStock;
+            });
+
+            productCountLabel.setText("Visible products: " + filteredProducts.size());
+        };
+
+        productSearchField.textProperty().addListener((obs, oldVal, newVal) -> updateProductFilter.run());
+        stockFilterBox.valueProperty().addListener((obs, oldVal, newVal) -> updateProductFilter.run());
+        productList.addListener((javafx.collections.ListChangeListener<ProductDto>) c -> updateProductFilter.run());
+
+        clearProductFilterBtn.setOnAction(e -> {
+            productSearchField.clear();
+            stockFilterBox.setValue("ALL");
+        });
+
+        SortedList<ProductDto> sortedProducts = new SortedList<>(filteredProducts);
+        sortedProducts.comparatorProperty().bind(productTableView.comparatorProperty());
+        productTableView.setItems(sortedProducts);
 
         TextField newProductCodeField = new TextField();
         newProductCodeField.setPromptText("Product Code (e.g. MOU-LOGI-MX)");
@@ -922,7 +980,7 @@ public class ClientApp extends Application {
         Tab ordersTab = new Tab("Sales & Orders", ordersModuleBox);
         ordersTab.setClosable(false);
 
-        VBox inventoryModuleBox = new VBox(10, productFormBox, productTableView);
+        VBox inventoryModuleBox = new VBox(10, productFormBox, productFilterBox, productTableView);
         VBox.setVgrow(productTableView, Priority.ALWAYS);
 
         Tab inventoryTab = new Tab("Product Catalog (Inventory)", inventoryModuleBox);
