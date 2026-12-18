@@ -206,10 +206,21 @@ public class ClientApp extends Application {
         Region filterSpacer = new Region();
         HBox.setHgrow(filterSpacer, Priority.ALWAYS);
 
-        HBox filterBox = new HBox(10, new Label("Filter:"), searchField, syncFilterBox, clearFilterButton, exportCsvButton, generateInvoiceButton, sellerSettingsButton, themeToggleButton, filterSpacer, summaryLabel);
+        for (Button btn : List.of(addButton, syncButton, clearFilterButton, exportCsvButton,
+                generateInvoiceButton, sellerSettingsButton, themeToggleButton)) {
+            btn.setMinWidth(Region.USE_PREF_SIZE);
+        }
+
+        HBox filterBox = new HBox(10,
+                new Label("Filter:"), searchField, syncFilterBox, clearFilterButton, filterSpacer, summaryLabel);
         filterBox.setPadding(new Insets(4, 10, 4, 10));
         filterBox.setAlignment(Pos.CENTER_LEFT);
         filterBox.setStyle("-fx-background-color: #f3f4f6; -fx-background-radius: 6;");
+
+        HBox actionsBox = new HBox(10,
+                exportCsvButton, generateInvoiceButton, sellerSettingsButton, themeToggleButton);
+        actionsBox.setPadding(new Insets(0, 10, 4, 10));
+        actionsBox.setAlignment(Pos.CENTER_LEFT);
 
         // Orders table view
         tableView = new TableView<>();
@@ -972,7 +983,7 @@ public class ClientApp extends Application {
         statusBar.setPadding(new Insets(4, 2, 4, 2));
 
         // Orders module view
-        VBox ordersModuleBox = new VBox(10, formBox, filterBox, tableView, selectedOrderLabel, itemFormBox, itemsTableView);
+        VBox ordersModuleBox = new VBox(10, formBox, filterBox, actionsBox, tableView, selectedOrderLabel, itemFormBox, itemsTableView);
         VBox.setVgrow(tableView, Priority.ALWAYS);
 
         // ERP module tabs
@@ -1314,7 +1325,9 @@ public class ClientApp extends Application {
         root.setPadding(new Insets(10));
         VBox.setVgrow(moduleTabPane, Priority.ALWAYS);
 
-        mainScene = new Scene(root, 920, 680);
+        mainScene = new Scene(root, 1180, 720);
+        stage.setMinWidth(980);
+        stage.setMinHeight(640);
         mainScene.setOnKeyPressed(event -> {
             if (event.getCode() == KeyCode.F5) {
                 triggerSync(false);
