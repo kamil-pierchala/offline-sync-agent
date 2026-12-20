@@ -201,7 +201,7 @@ public class ClientApp extends Application {
         });
 
         Label summaryLabel = new Label("Visible orders: 0 | Total: 0.00");
-        summaryLabel.setStyle("-fx-font-weight: bold; -fx-text-fill: #1f2937;");
+        summaryLabel.getStyleClass().add("summary-label");
 
         Region filterSpacer = new Region();
         HBox.setHgrow(filterSpacer, Priority.ALWAYS);
@@ -215,7 +215,7 @@ public class ClientApp extends Application {
                 new Label("Filter:"), searchField, syncFilterBox, clearFilterButton, filterSpacer, summaryLabel);
         filterBox.setPadding(new Insets(4, 10, 4, 10));
         filterBox.setAlignment(Pos.CENTER_LEFT);
-        filterBox.setStyle("-fx-background-color: #f3f4f6; -fx-background-radius: 6;");
+        filterBox.getStyleClass().add("filter-bar");
 
         HBox actionsBox = new HBox(10,
                 exportCsvButton, generateInvoiceButton, sellerSettingsButton, themeToggleButton);
@@ -370,7 +370,7 @@ public class ClientApp extends Application {
         Button clearProductFilterBtn = new Button("Clear filters");
 
         Label productCountLabel = new Label("Visible products: 0");
-        productCountLabel.setStyle("-fx-font-weight: bold; -fx-text-fill: #1f2937;");
+        productCountLabel.getStyleClass().add("summary-label");
 
         Region productSpacer = new Region();
         HBox.setHgrow(productSpacer, Priority.ALWAYS);
@@ -379,7 +379,7 @@ public class ClientApp extends Application {
                 new Label("Filter:"), productSearchField, stockFilterBox, clearProductFilterBtn, productSpacer, productCountLabel);
         productFilterBox.setPadding(new Insets(4, 10, 4, 10));
         productFilterBox.setAlignment(Pos.CENTER_LEFT);
-        productFilterBox.setStyle("-fx-background-color: #f3f4f6; -fx-background-radius: 6;");
+        productFilterBox.getStyleClass().add("filter-bar");
 
         FilteredList<ProductDto> filteredProducts = new FilteredList<>(productList, p -> true);
 
@@ -497,11 +497,11 @@ public class ClientApp extends Application {
             issueCustomStock.setStyle("-fx-text-fill: #ea580c; -fx-font-weight: bold;");
 
             editProductItem.setOnAction(event -> {
-                        ProductDto selected = row.getItem();
-                        if (selected != null) {
-                            showEditProductDialog(selected);
-                        }
-                    });
+                ProductDto selected = row.getItem();
+                if (selected != null) {
+                    showEditProductDialog(selected);
+                }
+            });
 
             receiveCustomStock.setOnAction(event ->{
                 ProductDto selected = row.getItem();
@@ -510,6 +510,7 @@ public class ClientApp extends Application {
                     stockDialog.setTitle("Receive Stock - " + selected.productCode());
                     stockDialog.setHeaderText("Product: " + selected.name() + " (Available stock: " + selected.stockQuantity() + ")");
                     stockDialog.setContentText("Quantity to add:");
+                    applyCurrentTheme(stockDialog);
 
                     stockDialog.showAndWait().ifPresent(quantityString -> {
                         try {
@@ -554,6 +555,7 @@ public class ClientApp extends Application {
                     stockDialog.setTitle("Issue Stock - " + selected.productCode());
                     stockDialog.setHeaderText("Product: " + selected.name() + " (Available stock: " + selected.stockQuantity() + ")");
                     stockDialog.setContentText("Quantity to remove:");
+                    applyCurrentTheme(stockDialog);
 
                     stockDialog.showAndWait().ifPresent(quantityString -> {
                         try {
@@ -659,7 +661,7 @@ public class ClientApp extends Application {
 
         // Update detail items table when order selection changes
         Label selectedOrderLabel = new Label("Order items (Select an order above to view or add items):");
-        selectedOrderLabel.setStyle("-fx-font-weight: bold; -fx-text-fill: #374151;");
+        selectedOrderLabel.getStyleClass().add("summary-label");
 
         tableView.getSelectionModel().selectedItemProperty().addListener((obs, oldSelection, newSelection) -> {
             if (newSelection != null) {
@@ -970,7 +972,7 @@ public class ClientApp extends Application {
 
         // Bottom status bar layout (Online/Offline indicator + activity description)
         connectionStatusLabel.setStyle("-fx-font-weight: bold; -fx-font-size: 11px;");
-        syncActivityLabel.setStyle("-fx-text-fill: #4b5563; -fx-font-size: 11px;");
+        syncActivityLabel.getStyleClass().add("status-activity-label");
 
         HBox networkStatusBox = new HBox(6, connectionDot, connectionStatusLabel);
         networkStatusBox.setAlignment(Pos.CENTER_LEFT);
@@ -1027,7 +1029,7 @@ public class ClientApp extends Application {
         customerSearchField.setPrefWidth(320);
 
         Label customerCountLabel = new Label("Total customers: 0");
-        customerCountLabel.setStyle("-fx-font-weight: bold; -fx-text-fill: #1f2937;");
+        customerCountLabel.getStyleClass().add("summary-label");
 
         Region custSpacer = new Region();
         HBox.setHgrow(custSpacer, Priority.ALWAYS);
@@ -1035,7 +1037,7 @@ public class ClientApp extends Application {
         HBox customerFilterBox = new HBox(10, new Label("Search:"), customerSearchField, custSpacer, customerCountLabel);
         customerFilterBox.setPadding(new Insets(4, 10, 4, 10));
         customerFilterBox.setAlignment(Pos.CENTER_LEFT);
-        customerFilterBox.setStyle("-fx-background-color: #f3f4f6; -fx-background-radius: 6;");
+        customerFilterBox.getStyleClass().add("filter-bar");
 
         FilteredList<CustomerDto> filteredCustomers = new FilteredList<>(customerList, c -> true);
         Runnable updateCustomerFilter = () -> {
@@ -1446,6 +1448,7 @@ public class ClientApp extends Application {
         alert.setTitle(title);
         alert.setHeaderText(null);
         alert.setContentText(message);
+        applyCurrentTheme(alert);
         alert.showAndWait();
     }
 
@@ -1482,6 +1485,7 @@ public class ClientApp extends Application {
         );
 
         dialog.getDialogPane().setContent(content);
+        applyCurrentTheme(dialog);
 
         dialog.showAndWait().ifPresent(response -> {
             if (response == saveButtonType) {
@@ -1629,6 +1633,7 @@ public class ClientApp extends Application {
                     new Label(String.valueOf(serverOrder.items() != null ? serverOrder.items().size() : 0)));
 
             dialog.getDialogPane().setContent(grid);
+            applyCurrentTheme(dialog);
 
             dialog.showAndWait().ifPresent(response -> {
                 if (response == keepLocalBtn) {
@@ -1672,6 +1677,7 @@ public class ClientApp extends Application {
         );
 
         dialog.getDialogPane().setContent(content);
+        applyCurrentTheme(dialog);
 
         dialog.showAndWait().ifPresent(response -> {
             if (response == saveButtonType) {
@@ -1722,6 +1728,7 @@ public class ClientApp extends Application {
         );
 
         dialog.getDialogPane().setContent(content);
+        applyCurrentTheme(dialog);
 
         dialog.showAndWait().ifPresent(response -> {
             if (response == saveButtonType) {
@@ -1786,6 +1793,7 @@ public class ClientApp extends Application {
         );
 
         dialog.getDialogPane().setContent(content);
+        applyCurrentTheme(dialog);
 
         dialog.showAndWait().ifPresent(response -> {
             if (response == saveButtonType) {
@@ -1800,79 +1808,127 @@ public class ClientApp extends Application {
 
     private VBox createKpiCard(String title, Label valueLabel) {
         Label titleLabel = new Label(title);
-        titleLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #6b7280; -fx-font-weight: bold;");
+        titleLabel.getStyleClass().add("kpi-title");
 
         VBox card = new VBox(4, titleLabel, valueLabel);
         card.setPadding(new Insets(12));
-        card.setStyle("-fx-background-color: #f9fafb; -fx-border-color: #e5e7eb; -fx-border-radius: 8; -fx-background-radius: 8;");
+        card.getStyleClass().add("kpi-card");
         HBox.setHgrow(card, Priority.ALWAYS);
         return card;
     }
 
     private void applyTheme(Scene scene, boolean darkMode) {
         scene.getStylesheets().clear();
-        if (darkMode) {
-            String darkCss = """
-                    .root {
-                        -fx-base: #1f2937;
-                        -fx-background: #111827;
-                        -fx-control-inner-background: #1f2937;
-                        -fx-control-inner-background-alt: #17202e;
-                        -fx-text-background-color: #f9fafb;
-                        -fx-text-fill: #f9fafb;
-                        -fx-prompt-text-fill: #9ca3af;
-                    }
-                    .label, .check-box, .radio-button {
-                        -fx-text-fill: #f3f4f6;
-                    }
-                    .text-field, .text-area, .combo-box .list-cell {
-                        -fx-text-fill: #f9fafb;
-                        -fx-prompt-text-fill: #9ca3af;
-                    }
-                    .table-view, .tab-pane, .dialog-pane {
-                        -fx-background-color: #1f2937;
-                        -fx-border-color: #374151;
-                    }
-                    .table-view .column-header .label {
-                        -fx-text-fill: #f9fafb;
-                        -fx-font-weight: bold;
-                    }
-                    .table-view .column-header, .table-view .column-header-background .filler {
-                        -fx-background-color: #111827;
-                    }
-                    .table-row-cell {
-                        -fx-text-fill: #f3f4f6;
-                    }
-                    .table-cell {
-                        -fx-text-fill: #f3f4f6;
-                    }
-                    .table-row-cell:selected {
-                        -fx-background-color: #2563eb;
-                    }
-                    .table-row-cell:selected .table-cell {
-                        -fx-text-fill: #ffffff;
-                    }
-                    .tab .tab-label {
-                        -fx-text-fill: #e5e7eb;
-                    }
-                    .tab:selected .tab-label {
-                        -fx-text-fill: #ffffff;
-                        -fx-font-weight: bold;
-                    }
-                    .chart-plot-background {
-                        -fx-background-color: #1f2937;
-                    }
-                    .chart-title, .axis-label, .chart-legend, .chart-legend-item {
-                        -fx-text-fill: #f9fafb;
-                    }
-                    .axis {
-                        -fx-tick-label-fill: #e5e7eb;
-                    }
-                    """;
-            String encoded = java.util.Base64.getEncoder()
-                    .encodeToString(darkCss.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            scene.getStylesheets().add("data:text/css;base64," + encoded);
-        }
+        String lightCss = """
+                .filter-bar {
+                    -fx-background-color: #f3f4f6;
+                    -fx-background-radius: 6;
+                }
+                .summary-label {
+                    -fx-font-weight: bold;
+                    -fx-text-fill: #1f2937;
+                }
+                .status-activity-label {
+                    -fx-text-fill: #4b5563;
+                    -fx-font-size: 11px;
+                }
+                .kpi-card {
+                    -fx-background-color: #f9fafb;
+                    -fx-border-color: #e5e7eb;
+                    -fx-border-radius: 8;
+                    -fx-background-radius: 8;
+                }
+                .kpi-title {
+                    -fx-font-size: 12px;
+                    -fx-text-fill: #6b7280;
+                    -fx-font-weight: bold;
+                }
+                """;
+
+        String darkCss = """
+                .root {
+                    -fx-base: #1f2937;
+                    -fx-background: #111827;
+                    -fx-control-inner-background: #1f2937;
+                    -fx-control-inner-background-alt: #17202e;
+                    -fx-text-background-color: #f9fafb;
+                    -fx-text-fill: #f9fafb;
+                    -fx-prompt-text-fill: #9ca3af;
+                }
+                .label, .check-box, .radio-button {
+                    -fx-text-fill: #f3f4f6;
+                }
+                .text-field, .text-area, .combo-box .list-cell {
+                    -fx-text-fill: #f9fafb;
+                    -fx-prompt-text-fill: #9ca3af;
+                }
+                .table-view, .tab-pane, .dialog-pane {
+                    -fx-background-color: #1f2937;
+                    -fx-border-color: #374151;
+                }
+                .table-view .column-header .label {
+                    -fx-text-fill: #f9fafb;
+                    -fx-font-weight: bold;
+                }
+                .table-view .column-header, .table-view .column-header-background .filler {
+                    -fx-background-color: #111827;
+                }
+                .table-row-cell, .table-cell {
+                    -fx-text-fill: #f3f4f6;
+                }
+                .table-row-cell:selected {
+                    -fx-background-color: #2563eb;
+                }
+                .table-row-cell:selected .table-cell {
+                    -fx-text-fill: #ffffff;
+                }
+                .tab .tab-label {
+                    -fx-text-fill: #e5e7eb;
+                }
+                .tab:selected .tab-label {
+                    -fx-text-fill: #ffffff;
+                    -fx-font-weight: bold;
+                }
+                .chart-plot-background {
+                    -fx-background-color: #1f2937;
+                }
+                .chart-title, .axis-label, .chart-legend, .chart-legend-item {
+                    -fx-text-fill: #f9fafb;
+                }
+                .axis {
+                    -fx-tick-label-fill: #e5e7eb;
+                }
+                .filter-bar {
+                    -fx-background-color: #1f2937;
+                    -fx-border-color: #374151;
+                    -fx-border-radius: 6;
+                    -fx-background-radius: 6;
+                }
+                .summary-label {
+                    -fx-font-weight: bold;
+                    -fx-text-fill: #f3f4f6;
+                }
+                .status-activity-label {
+                    -fx-text-fill: #9ca3af;
+                    -fx-font-size: 11px;
+                }
+                .kpi-card {
+                    -fx-background-color: #1f2937;
+                    -fx-border-color: #374151;
+                    -fx-border-radius: 8;
+                    -fx-background-radius: 8;
+                }
+                .kpi-title {
+                    -fx-font-size: 12px;
+                    -fx-text-fill: #9ca3af;
+                    -fx-font-weight: bold;
+                }
+                """;
+
+        String css = darkMode ? darkCss : lightCss;
+        String encoded = java.util.Base64.getEncoder()
+                .encodeToString(css.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        scene.getStylesheets().add("data:text/css;base64," + encoded);
     }
 
     private void applyCurrentTheme(Dialog<?> dialog) {
