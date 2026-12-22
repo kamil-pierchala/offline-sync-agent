@@ -1333,6 +1333,9 @@ public class ClientApp extends Application {
         mainScene.setOnKeyPressed(event -> {
             if (event.getCode() == KeyCode.F5) {
                 triggerSync(false);
+            } else if (event.isControlDown() && event.getCode() == KeyCode.F) {
+                showQuickSearchDialog(moduleTabPane, ordersTab, inventoryTab, customersTab,
+                        productTableView, customerTableView);
             }
         });
 
@@ -1994,6 +1997,101 @@ public class ClientApp extends Application {
 
         dialog.getDialogPane().setContent(logTable);
         applyCurrentTheme(dialog);
+        dialog.showAndWait();
+    }
+
+    private void showQuickSearchDialog(TabPane tabPane, Tab ordersTab, Tab inventoryTab, Tab customersTab,
+                                       TableView<ProductDto> productTable, TableView<CustomerDto> customerTable) {
+        Dialog<Void> dialog = new Dialog<>();
+        dialog.setTitle("Quick Search (Ctrl+F)");
+        dialog.setHeaderText("Search across orders, products, and customers");
+        dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+
+        TextField queryField = new TextField();
+        queryField.setPromptText("Type order number, product code, customer name, Tax ID...");
+
+        record SearchHit(String type, String label, Runnable navigateAction) {
+            @Override
+            public String toString() {
+                return "[" + type + "] " + label;
+            }
+        }
+
+        ObservableList<SearchHit> results = FXCollections.observableArrayList();
+        ListView<SearchHit> resultsList = new ListView<>(results);
+        resultsList.setPrefSize(520, 260);
+
+        Runnable runSearch = () -> {
+            String q = queryField.getText() == null ? "" : queryField.getText().trim().toLowerCase();
+            results.clear();
+            if (q.isEmpty()) return;
+
+            orderList.stream()
+                    .filter(o -> o.orderNumber().toLowerCase().contains(q)
+                            || o.customerName().toLowerCase().contains(q))
+                    .limit(10)
+                    .forEach(o -> results.add(new SearchHit("ORDER",
+                            o.orderNumber() + " — " + o.customerName() + " (" + o.totalAmount().toPlainString() + ")",
+                            () -> {
+                                tabPane.getSelectionModel().select(ordersTab);
+                                tableView.getSelectionModel().select(o);
+                                tableView.scrollTo(o);
+                            })));
+
+            productList.stream()
+                    .filter(p -> p.productCode().toLowerCase().contains(q)
+                            || p.name().toLowerCase().contains(q))
+                    .limit(10)
+                    .forEach(p -> results.add(new SearchHit("PRODUCT",
+                            p.productCode() + " — " + p.name() + " (Stock: " + p.stockQuantity() + ")",
+                            () -> {
+                                tabPane.getSelectionModel().select(inventoryTab);
+                                productTable.getSelectionModel().select(p);
+                                productTable.scrollTo(p);
+                            })));
+
+            customerList.stream()
+                    .filter(c -> c.companyName().toLowerCase().contains(q)
+                            || c.taxId().toLowerCase().contains(q)
+                            || c.city().toLowerCase().contains(q))
+                    .limit(10)
+                    .forEach(c -> results.add(new SearchHit("CUSTOMER",
+                            c.companyName() + " — " + c.taxId() + " (" + c.city() + ")",
+                            () -> {
+                                tabPane.getSelectionModel().select(customersTab);
+                                customerTable.getSelectionModel().select(c);
+                                customerTable.scrollTo(c);
+                            })));
+
+            if (!results.isEmpty()) {
+                resultsList.getSelectionModel().selectFirst();
+            }
+        };
+
+        queryField.textProperty().addListener((obs, oldV, newV) -> runSearch.run());
+
+        Runnable openSelected = () -> {
+            SearchHit hit = resultsList.getSelectionModel().getSelectedItem();
+            if (hit != null) {
+                hit.navigateAction().run();
+                dialog.close();
+            }
+        };
+
+        queryField.setOnAction(e -> openSelected.run());
+        resultsList.setOnMouseClicked(e -> {
+            if (e.getClickCount() == 2) openSelected.run();
+        });
+        resultsList.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.ENTER) openSelected.run();
+        });
+
+        VBox box = new VBox(10, queryField, resultsList);
+        box.setPadding(new Insets(12));
+        dialog.getDialogPane().setContent(box);
+        applyCurrentTheme(dialog);
+
+        Platform.runLater(queryField::requestFocus);
         dialog.showAndWait();
     }
 
