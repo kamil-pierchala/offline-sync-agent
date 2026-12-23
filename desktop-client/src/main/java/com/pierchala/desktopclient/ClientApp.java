@@ -2079,11 +2079,33 @@ public class ClientApp extends Application {
         };
 
         queryField.setOnAction(e -> openSelected.run());
+        queryField.setOnKeyPressed(e -> {
+            if (e.getCode() == KeyCode.DOWN && !results.isEmpty()) {
+                int nextIndex = Math.min(resultsList.getSelectionModel().getSelectedIndex() + 1, results.size() - 1);
+                resultsList.getSelectionModel().select(nextIndex);
+                resultsList.scrollTo(nextIndex);
+                e.consume();
+            } else if (e.getCode() == KeyCode.UP && !results.isEmpty()) {
+                int prevIndex = Math.max(resultsList.getSelectionModel().getSelectedIndex() - 1, 0);
+                resultsList.getSelectionModel().select(prevIndex);
+                resultsList.scrollTo(prevIndex);
+                e.consume();
+            } else if (e.getCode() == KeyCode.ESCAPE) {
+                dialog.close();
+                e.consume();
+            }
+        });
+
         resultsList.setOnMouseClicked(e -> {
             if (e.getClickCount() == 2) openSelected.run();
         });
         resultsList.setOnKeyPressed(e -> {
-            if (e.getCode() == KeyCode.ENTER) openSelected.run();
+            if (e.getCode() == KeyCode.ENTER) {
+                openSelected.run();
+            } else if (e.getCode() == KeyCode.ESCAPE) {
+                dialog.close();
+                e.consume();
+            }
         });
 
         VBox box = new VBox(10, queryField, resultsList);
